@@ -1,0 +1,174 @@
+# Roadmap de Desenvolvimento — `embedded_pidr`
+
+Legenda de status:
+- `[ ] Pendente` — Ainda não iniciado.
+- `[/] Em desenvolvimento` — Em andamento na sessão atual.
+- `[!] Bloqueado` — Aguardando resolução de dependência ou aprovação.
+- `[x] Concluído` — Implementação/documentação finalizada (aguardando validação/evidência).
+- `[V] Validado` — Implementado e verificado com evidência registrada em `PROGRESS.md`.
+
+> Uma tarefa somente é marcada como **Validada** após verificação efetiva com evidência registrada.
+
+---
+
+## Fase 0 — Preparação e análise dos componentes originais
+**Status Geral**: Validado (aguardando aprovação do usuário para avançar à Fase 1)
+**Dependências**: Nenhuma
+
+- [V] Examinar ambiente de desenvolvimento e toolchains disponíveis
+- [V] Inicializar repositório Git local (`embedded_pidr`)
+- [V] Localizar e registrar commits exatos dos três repositórios de referência (`esp_pid`, `esp_pr`, `esp_anti_windup`) sem modificá-los
+- [V] Analisar integralmente os algoritmos, contratos, otimizações numéricas e divergências dos três projetos
+- [V] Criar os seis arquivos de memória persistente (`AGENTS.md`, `REQUIREMENTS.md`, `ARCHITECTURE.md`, `ROADMAP.md`, `DECISIONS.md`, `PROGRESS.md`)
+- [V] Elaborar arquitetura preliminar, ADRs iniciais e relatório da Fase 0
+
+**Critério de aceitação**: Todos os três componentes originais foram examinados no código-fonte, commits registrados, divergências identificadas e os 6 documentos persistentes criados. Nenhum código de produção implementado ainda.
+
+---
+
+## Fase 1 — Ambiente de testes e referências numéricas
+**Status Geral**: Pendente (aguardando aprovação da Fase 0)
+**Dependências**: Fase 0 + aprovação dos ADRs 001–003
+
+- [ ] Criar `CMakeLists.txt` inicial para build C99 convencional (host) e CTest
+- [ ] Preparar harness de testes de referência para compilar e executar `esp_pid`, `esp_pr` e `esp_anti_windup` no host sem modificar os repositórios originais
+- [ ] Gerar e registrar vetores de regressão reproduzíveis (PID, PR, composição PID+PR+AW)
+- [ ] Implementar modelo matemático de referência em precisão dupla (`double`) para SOGI-Tustin (com e sem compensação de fase) e PIDR unificado
+- [ ] Registrar resultados de referência e tolerâncias fundamentadas
+
+**Critério de aceitação**: Build CMake/CTest funcional no host; testes de referência reproduzíveis executados e aprovados (incluindo ASan/UBSan); vetores de regressão e referência `double` prontos para detectar regressões nas fases seguintes.
+
+---
+
+## Fase 2 — Arquitetura, API e gerenciamento de memória
+**Status Geral**: Pendente
+**Dependências**: Fase 1
+
+- [ ] Projetar estruturas definitivas `pidr_model_t`, `pidr_controller_t`, `pidr_workspace_t`, descritores de buffers e diagnósticos
+- [ ] Definir `include/embedded_pidr.h` (prefixo `pidr_`, `pidr_err_t`, compatibilidade C++, zero limites globais, zero dependências de framework)
+- [ ] Definir contratos internos (`src/pidr_internal.h`), garantias transacionais e estratégia de especialização
+- [ ] Implementar validações de buffers (ponteiros, capacidades, sobreposição, overflow de tamanhos) e ciclo de vida básico (`pidr_init`, `pidr_reset`)
+- [ ] Criar testes unitários de contratos de memória e ciclo de vida
+
+**Critério de aceitação**: API pública compilável em C99 e C++; contratos de memória, capacidade zero/exata/insuficiente e atomicidade verificados por testes automatizados.
+
+---
+
+## Fase 3 — Núcleo PID portátil
+**Status Geral**: Pendente
+**Dependências**: Fase 2
+
+- [ ] Implementar `src/pidr_pid_core.c` (P, I, D, filtro derivativo de 1ª ordem, derivada sobre erro e sobre medição)
+- [ ] Implementar modo de intervalo fixo (coeficientes pré-calculados em `pidr_prepare.c`)
+- [ ] Implementar modo de intervalo variável (`pidr_update_variable_dt`) com proteção `maximum_dt_s` e retenção de estado
+- [ ] Implementar caminhos especializados P, PI, PD/PID sem tocar em recursos ressonantes
+- [ ] Validar contra vetores de regressão do `esp_pid`
+
+**Critério de aceitação**: Núcleo PID compila em C99 estrito e passa em todos os testes unitários e de regressão contra `esp_pid`.
+
+---
+
+## Fase 4 — Núcleo ressonante portátil
+**Status Geral**: Pendente
+**Dependências**: Fase 3
+
+- [ ] Implementar preparação em `double` (`tan`, `sin`, `cos`, prewarping individual) e representação incremental SOGI-Tustin em `float`
+- [ ] Implementar validação estrita de estabilidade de Jury após quantização na forma incremental
+- [ ] Implementar `src/pidr_resonator_core.c` em `float` com `fmaf()`, estados escalonados e caminhos separados sem/com compensação de fase
+- [ ] Implementar `pidr_make_harmonics()` sem limite global fixo
+- [ ] Validar com 0, 1, 3, 5, 16, 17, 32, 64 e 128 ressonadores, regressão contra `esp_pr` e precisão contra referência `double`
+
+**Critério de aceitação**: Testes de regressão e precisão numérica aprovados; modelos com >16 ressonadores funcionando sem acessos fora de fronteira (ASan/UBSan).
+
+---
+
+## Fase 5 — Unificação PIDR
+**Status Geral**: Pendente
+**Dependências**: Fase 4
+
+- [ ] Unificar ações P, I, D e ressonantes em `src/pidr_update.c` com única ação proporcional e saturação global única
+- [ ] Integrar workspace transacional (estados candidatos e commit atômico)
+- [ ] Implementar despacho especializado (`P`, `PI`, `PID`, `PR`, `PIDR`, com/sem fase)
+- [ ] Implementar `src/pidr_diagnostics.c` (snapshot consistente com buffer externo para contribuições individuais)
+- [ ] Validar todas as combinações (P, I, D, PI, PD, PID, R, PR, PIR, PDR, PIDR e nenhuma ação)
+
+**Critério de aceitação**: Todas as combinações válidas funcionam; modo PID puro não exige recursos ressonantes; atomicidade em falhas validada.
+
+---
+
+## Fase 6 — Anti-windup centralizado e tracking externo
+**Status Geral**: Pendente
+**Dependências**: Fase 5
+
+- [ ] Implementar `src/pidr_anti_windup.c` com $\alpha_{aw} = -\operatorname{expm1}(-T_s/T_t)$ pré-calculado em `double`
+- [ ] Implementar normalização de pesos ($w_I + \sum w_{R,j} = 1$) e distribuição ponderada para integrador e ressonadores (`track_p`, `track_q`)
+- [ ] Implementar `pidr_apply_tracking()` com residual $\Delta u_{ext} = u_{actual} - u_{sat}$ sem duplicação de correção e proteção contra chamadas repetidas/fora de ordem
+- [ ] Implementar simulações de malha fechada (plantas 1ª/2ª ordem, perturbações harmônicas, saturação de atuador)
+- [ ] Validar regressão contra `esp_pid`, `esp_pr` e composição `esp_pid + esp_pr + esp_anti_windup`
+
+**Critério de aceitação**: Testes isolados, de regressão e de malha fechada aprovados; ausência de correção duplicada e garantias transacionais verificadas.
+
+---
+
+## Fase 7 — Validação numérica, segurança de memória e desempenho genérico
+**Status Geral**: Pendente
+**Dependências**: Fase 6
+
+- [ ] Executar suíte completa de precisão numérica (10 kHz a 100 kHz; 60 Hz, 10 Hz, 1 Hz; diferentes $Q$; comparação ilustrativa vs biquad)
+- [ ] Executar testes prolongados, subnormais, múltiplas instâncias, 0..128 ressonadores
+- [ ] Executar toda a suíte sob AddressSanitizer e UndefinedBehaviorSanitizer
+- [ ] Avaliar consumo de memória, pilha e benchmarks genéricos em host (`-O2`, `-O3`, `-Os`, FMA)
+- [ ] Documentar faixa numérica suportada e limitações observadas
+
+**Critério de aceitação**: Núcleo portátil 100% validado no ambiente genérico sem falhas de memória ou regressões numéricas não explicadas.
+
+---
+
+## Fase 8 — Integração ESP-IDF
+**Status Geral**: Pendente
+**Dependências**: Fase 7
+
+- [ ] Configurar `CMakeLists.txt` dual (CMake puro + `idf_component_register`), `idf_component.yml`, `Kconfig` (`CONFIG_EMBEDDED_PIDR_IN_IRAM` padrão `n`)
+- [ ] Criar `esp_idf/linker.lf` para relocação seletiva do caminho crítico na IRAM (preparação permanece em Flash)
+- [ ] Criar exemplos ESP-IDF (incluindo IRAM)
+- [ ] Compilar para alvos ESP32 / ESP32-S3 / ESP32-P4 e inspecionar ELF/MAP (quando ESP-IDF disponível; caso contrário registrar pendência)
+
+**Critério de aceitação**: Integração ESP-IDF implementada e compilada; posicionamento em IRAM verificado em ELF/MAP (ou pendência de toolchain/hardware explicitamente registrada).
+
+---
+
+## Fase 9 — Integração Zephyr RTOS
+**Status Geral**: Pendente
+**Dependências**: Fase 7 (pode rodar após Fase 8)
+
+- [ ] Criar `zephyr/module.yml`, `zephyr/CMakeLists.txt`, `zephyr/Kconfig`
+- [ ] Implementar relocação via `zephyr_code_relocate()` com seleção automática (ITCM / CCM / SRAM) e manual, sem fallback silencioso para Flash
+- [ ] Criar exemplos e overlays Devicetree para STM32G474 (CCM SRAM) e STM32H7 (ITCM + documentação DTCM)
+- [ ] Compilar e verificar ELF/MAP (quando SDK Zephyr disponível; caso contrário registrar pendência)
+
+**Critério de aceitação**: Módulo Zephyr implementado e validado nos alvos disponíveis; limitações de placa/Devicetree/toolchain documentadas.
+
+---
+
+## Fase 10 — Benchmarks em microcontroladores e otimização final
+**Status Geral**: Pendente
+**Dependências**: Fases 8 e 9
+
+- [ ] Implementar benchmarks reproduzíveis (`benchmarks/generic`, `benchmarks/esp_idf`, `benchmarks/zephyr`) usando `DWT->CYCCNT` (STM32) e contador de ciclos ESP32
+- [ ] Comparar PID, PR e PIDR contra os três componentes originais e entre regiões de memória (Flash, SRAM, CCM, ITCM, IRAM)
+- [ ] Corrigir eventuais regressões de desempenho sem violar precisão numérica (reexecutando testes de regressão)
+
+**Critério de aceitação**: Benchmarks disponíveis e resultados medidos (ou pendência de hardware físico explicitamente registrada).
+
+---
+
+## Fase 11 — Documentação, exemplos, CI e preparação da versão inicial
+**Status Geral**: Pendente
+**Dependências**: Fase 10
+
+- [ ] Finalizar `README.md` (EN) e `README.pt-br.md` (PT-BR), guia de migração, `LICENSE` e `CHANGELOG.md`
+- [ ] Finalizar os 19 exemplos completos
+- [ ] Implementar workflows de GitHub Actions (GCC, Clang, C++, ASan/UBSan, ESP-IDF, Zephyr, STM32G474, STM32H7)
+- [ ] Revisar requisitos, ADRs e produzir relatório final de conclusão
+
+**Critério de aceitação**: Todos os requisitos obrigatórios atendidos com evidências; pendências e limitações documentadas.

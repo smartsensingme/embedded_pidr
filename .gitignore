@@ -1,0 +1,15 @@
+build/
+build-*/
+.DS_Store
+*.o
+*.a
+*.so
+*.dylib
+*.dll
+*.elf
+*.map
+*.bin
+sdkconfig
+sdkconfig.old
+dependencies.lock
+managed_components/
