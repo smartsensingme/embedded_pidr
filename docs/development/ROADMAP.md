@@ -28,16 +28,17 @@ Legenda de status:
 ---
 
 ## Fase 1 — Ambiente de testes e referências numéricas
-**Status Geral**: Pendente (aguardando autorização após revisão da Fase 0)
+**Status Geral**: Validado (aguardando autorização para iniciar a Fase 2)
 **Dependências**: Fase 0 revisada e aprovada
 
-- [ ] Criar `CMakeLists.txt` inicial para build C99 convencional (host) e CTest
-- [ ] Preparar harness de testes de referência compilando e executando `esp_pid` (`6f0e509`), `esp_pr` (`9203077`) e `esp_anti_windup` (`ba7b730`) no host a partir dos clones isolados (`.references/`), sem modificar os repositórios originais
-- [ ] Gerar e registrar vetores de regressão reproduzíveis cobrindo: ações P/I/D (com e sem saturação), PR incremental sem fase e com compensação de fase, fast-path de tracking zero, estabilidade de Jury pós-quantização e composição PID+PR+AW
-- [ ] Implementar modelo matemático de referência em precisão dupla (`double`) para SOGI-Tustin (com e sem compensação de fase) e PIDR unificado
-- [ ] Registrar resultados de referência, tolerâncias fundamentadas e critérios explícitos de distinção entre equivalência exata (P/I/D, regime não saturado, modo legado) e diferenças esperadas de anti-windup exponencial pós-amostra
+- [V] Criar mecanismo reproduzível para obter os três repositórios nos hashes aprovados (`tests/references/references.manifest` + `scripts/fetch_references.sh`)
+- [V] Criar `CMakeLists.txt` inicial para build C99 convencional (host), CTest, opções `PIDR_BUILD_LONG_TESTS` e `PIDR_ENABLE_SANITIZERS` (sem `-ffast-math`)
+- [V] Preparar harness de testes de referência com stubs isolados (`tests/references/stubs/`) compilando e executando `esp_pid` (`6f0e509`), `esp_pr` (`9203077`) e `esp_anti_windup` (`ba7b730`) sem modificar os repositórios originais
+- [V] Implementar modelos de referência em `double`: Ref B (incremental SOGI-Tustin), Ref C (função de transferência Tustin independente) e modelo unificado PIDR+AW (`tests/references/ref_models.{h,c}`)
+- [V] Implementar e executar suítes de regressão PID (`test_ref_pid`), PR (`test_ref_pr`), Anti-Windup (`test_ref_anti_windup`) e precisão numérica (`test_numerical_precision`, modo rápido e modo prolongado até 2,5M amostras)
+- [V] Executar CTest completo em modo Release, modo ASan+UBSan e modo prolongado; documentar tolerâncias fundamentadas e limitações numéricas em `docs/development/NUMERICAL_VALIDATION.md`
 
-**Critério de aceitação**: Build CMake/CTest funcional no host (com ASan/UBSan); testes originais e vetores de regressão executados e aprovados contra `esp_pid` (`6f0e509`), `esp_pr` (`9203077`) e `esp_anti_windup` (`ba7b730`); referência em `double` validada e pronta para detectar regressões nas fases seguintes.
+**Critério de aceitação**: Build CMake/CTest funcional no host (com ASan/UBSan); testes originais e vetores de regressão executados e aprovados contra `esp_pid` (`6f0e509`), `esp_pr` (`9203077`) e `esp_anti_windup` (`ba7b730`); referências em `double` (Ref B, Ref C, PIDR+AW) validadas e tolerâncias documentadas. Nenhum código de produção implementado ainda.
 
 ---
 

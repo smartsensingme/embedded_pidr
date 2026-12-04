@@ -79,6 +79,7 @@ Classificação:
 | REQ-PERF-01 | OBR | Complexidade computacional linear $O(N)$ na atualização periódica para $N$ ressonadores, sem recursão ou operações bloqueantes. | Revisão de código + benchmarks escalando $N$. |
 | REQ-PERF-02 | OBR | Caminhos de execução especializados determinados na preparação do modelo (evitando ramos/laços desnecessários para ações desabilitadas e para ressonadores com/sem fase). | Benchmarks comparando P, PI, PID, PR, PIR, PIDR vs componentes originais. |
 | REQ-PERF-03 | DES | Opções de configuração em tempo de compilação (CMake e Kconfig) para excluir funcionalidades não utilizadas (ex.: `ENABLE_INTEGRAL`, `ENABLE_DERIVATIVE`, `ENABLE_RESONATORS`), preservando preferencialmente a ABI ou documentando impactos. | Compilação condicional em testes/CI. |
+| REQ-PERF-04 | OBR | Preservar integralmente as otimizações de caminho crítico identificadas na Fase 1: (1) fast-path quando `correction == 0.0f`; (2) despacho da compensação de fase fora do laço; (3) ausência de multiplicações redundantes pelos ganhos incorporados aos estados; (4) pré-cálculo dos coeficientes de anti-windup e ganhos de tracking; (5) ausência de operações transcendentes no caminho periódico de intervalo fixo; (6) ausência de processamento ressonante no modo exclusivamente PID. | Revisão de código, testes de regressão e benchmarks comparativos nas Fases 3–10. |
 
 ---
 

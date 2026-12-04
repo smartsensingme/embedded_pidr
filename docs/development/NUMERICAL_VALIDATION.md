@@ -1,0 +1,71 @@
+# Validação Numérica e Tolerâncias de Referência — `embedded_pidr`
+
+Este documento registra as referências matemáticas/numéricas, as tolerâncias fundamentadas por categoria de teste e os resultados experimentais medidos na **Fase 1** sobre os componentes de referência fixados (`esp_pid` `6f0e509`, `esp_pr` `9203077`, `esp_anti_windup` `ba7b730`).
+
+---
+
+## 1. Modelos de Referência Estabelecidos
+
+| Referência | Implementação | Precisão | Papel nos Testes |
+|---|---|---|---|
+| **Ref A** | `esp_pr` (`9203077`) não modificado | `float` (preparação `double`) | Referência obrigatória de regressão para o núcleo ressonante incremental SOGI-Tustin (`k1, k2, ke, g, cp, cq, track_p, track_q`, `fmaf()`, fase, Jury, fast-path). |
+| **Ref B** | `ref_sogi_inc_double_t` (`tests/references/ref_models.c`) | `double` (`fma()`) | Mesmas equações incrementais da Ref A em 64 bits; isola erros de quantização de coeficientes, arredondamento de estados e acumulação em `float`. |
+| **Ref C** | `ref_sogi_tf_double_t` (`tests/references/ref_models.c`) | `double` (Direct-Form I) | Modelo matemático independente derivado diretamente de $R(s) = \frac{2 K_r \omega_c (s\cos\phi - \omega_0\sin\phi)}{s^2 + 2\omega_c s + \omega_0^2}$ via Tustin com prewarping ($b_0, b_1, b_2, a_1, a_2$). Valida a correção matemática da forma incremental. |
+| **Ref PIDR+AW** | `ref_pidr_double_t` (`tests/references/ref_models.c`) | `double` | Modelo independente da arquitetura unificada aprovada (`ADR-002`, `ADR-003`, `ADR-004`, `ADR-006`) com anti-windup exponencial pós-amostra e tracking externo por residual. |
+
+---
+
+## 2. Tolerâncias Fundamentadas por Categoria
+
+Não é utilizada uma tolerância global única. Cada categoria adota limites derivados da aritmética IEEE 754 e do condicionamento do problema:
+
+| Categoria de Teste | Métrica | Tolerância Adotada | Justificativa Técnica |
+|---|---|---|---|
+| Coeficientes preparados (`k1, k2, g, cp, cq`) | Diferença absoluta (`float` vs `(float)double`) | $\le 1\text{ ULP}$ ($\le 10^{-7}$ para valores $O(1)$) | Ambos os cálculos ocorrem em `double` antes do cast final para `float`. |
+| Coeficiente escalonado `ke` | Diferença absoluta | $\le 10^{-5}$ (relativa $\le 1\text{ ULP}$) | `ke` escala proporcionalmente a $K_r$ (ex.: $K_r \sim 500 \Rightarrow 1\text{ ULP} \sim 10^{-5}$). |
+| Paridade interna vs externa (`esp_pid` / `esp_pr`) | Diferença absoluta em saída e estados | $\le 10^{-6}$ (saída), $\le 10^{-5}$ (estados acumulados) | Mesma aritmética `float`; pequenas diferenças surgem apenas da ordem de FMA / soma. |
+| **Ref B vs Ref C** (validação matemática `double`) | Erro RMS relativo (regime bem condicionado $f_s/f_0 \le 10^4$) | $\le 10^{-6}$ (observado: $10^{-13}$ a $10^{-9}$) | Equivalência algébrica exata; diferença limitada apenas pelo condicionamento de Direct-Form I em `double` ($\epsilon_{\text{double}} / g^2$). |
+| **Ref B vs Ref C** (extremo $f_s/f_0 = 10^5$) | Erro RMS relativo | $\le 5\times 10^{-5}$ (observado: até $1.19\times 10^{-6}$) | A $f_s/f_0 = 10^5$, $g^2 \approx 10^{-9}$ faz o próprio Direct-Form I em `double` perder ~10 dígitos significativos. |
+| **Ref A (`float`) vs Ref B (`double`)** — faixa nominal ($10\text{–}50\text{ kHz} / 60\text{ Hz}$) | Erro RMS relativo / Ganho / Fase | $\le 5\times 10^{-3}$ RMS / $\le 0.5\%$ ganho / $\le 0.5^\circ$ fase (observado: $\le 1.1\times 10^{-6}$, $\le 0.0001\%$, $\le 0.0000^\circ$) | Margem segura sobre erro de arredondamento acumulado em `float` ao longo de $8\tau + 10$ ciclos. |
+| **Ref A (`float`) vs Ref B (`double`)** — alta taxa ($100\text{ kHz} / 60\text{ Hz}$, $Q \le 100$) | Erro RMS relativo / Ganho / Fase | $\le 5\times 10^{-2}$ RMS / $\le 5\%$ ganho / $\le 3^\circ$ fase (observado: $\le 3.2\times 10^{-6}$, $\le 0.0003\%$, $\le 0.0001^\circ$) | Acomoda crescimento de $f_s/f_0$ e $Q$ elevado mantendo detecção imediata de regressões algorítmicas. |
+| PID não saturado (`esp_pid` vs `double`) | Erro absoluto | $\le 10^{-4}$ (observado: $\le 2\times 10^{-5}$) | Acúmulo de integração retangular e filtro derivativo em `float` sobre 400–500 amostras. |
+| Anti-windup `esp_pid` (Euler) vs `embedded_pidr` (exponencial pós-amostra) | Diferença esperada no integrador | Distinta de zero e limitada a $O(T_s/T_t)$ (observado: $5.36\times 10^{-2}$ para $T_s/T_t = 0.05$) | Diferença deliberada aprovada em `ADR-002`; nunca tratada como regressão nem usada para mascarar erros em P/I/D não saturado. |
+| Composição `esp_pid + esp_pr + esp_anti_windup` vs `ref_pidr_double_t` | Erro absoluto (saída aplicada / solicitada / integrador) | $\le 10^{-4}$ aplicada, $\le 5\times 10^{-4}$ solicitada e $I$ (observado: $\le 2.5\times 10^{-5}$) | Valida paridade exata da convenção temporal pós-amostra entre a composição original e a arquitetura unificada. |
+
+---
+
+## 3. Resultados Medidos — Suíte Numérica Prolongada (`PIDR_BUILD_LONG_TESTS=ON`)
+
+Ambiente: macOS arm64, AppleClang 21.0.0, `-std=c99 -O3` (sem `-ffast-math`). Duração escalada por $\tau = 1/(2\pi f_c)$ (mínimo $8\tau$ de acomodação + 10 ciclos exatos de demodulação em quadratura, até 2.500.000 amostras):
+
+| Caso | $f_s$ (Hz) | $f_0$ (Hz) | $f_c$ (Hz) | $Q$ | $\phi$ (rad) | Amostras | `relRMS(A,B)` | `relRMS(B,C)` | Erro Ganho | Erro Fase ($^\circ$) | Erro Médio Abs |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `10k_60Hz_Q15_nophase` | 10000 | 60 | 2.00 | 15.0 | 0.00 | 8183 | `8.63e-07` | `3.27e-12` | 0.0000% | 0.0000 | `5.45e-05` |
+| `10k_60Hz_Q15_phase30` | 10000 | 60 | 2.00 | 15.0 | 0.52 | 8183 | `8.48e-07` | `3.32e-12` | 0.0000% | 0.0000 | `5.34e-05` |
+| `20k_60Hz_Q15_nophase` | 20000 | 60 | 2.00 | 15.0 | 0.00 | 16317 | `5.41e-07` | `7.08e-13` | 0.0000% | 0.0000 | `3.23e-05` |
+| `20k_60Hz_Q15_phase45` | 20000 | 60 | 2.00 | 15.0 | 0.79 | 16317 | `5.50e-07` | `6.15e-13` | 0.0000% | 0.0000 | `3.25e-05` |
+| `50k_60Hz_Q15_nophase` | 50000 | 60 | 2.00 | 15.0 | 0.00 | 40817 | `8.32e-07` | `1.73e-11` | 0.0000% | 0.0000 | `4.49e-05` |
+| `50k_60Hz_Q15_phase30` | 50000 | 60 | 2.00 | 15.0 | 0.52 | 40817 | `8.36e-07` | `1.70e-11` | 0.0000% | 0.0000 | `4.52e-05` |
+| `100k_60Hz_Q15_nophase` | 100000 | 60 | 2.00 | 15.0 | 0.00 | 81683 | `2.22e-06` | `1.19e-10` | 0.0002% | 0.0001 | `1.38e-04` |
+| `100k_60Hz_Q15_phase30` | 100000 | 60 | 2.00 | 15.0 | 0.52 | 81683 | `2.25e-06` | `1.18e-10` | 0.0002% | 0.0001 | `1.39e-04` |
+| `100k_60Hz_Q100_highKr` | 100000 | 60 | 0.30 | 100.0 | 0.00 | 441755 | `3.20e-06` | `1.07e-09` | 0.0003% | 0.0001 | `1.94e-03` |
+| `100k_10Hz_Q10_nophase` | 100000 | 10 | 0.50 | 10.0 | 0.00 | 360000 | `5.83e-06` | `2.87e-10` | 0.0000% | 0.0002 | `1.69e-04` |
+| `100k_10Hz_Q10_phase30` | 100000 | 10 | 0.50 | 10.0 | 0.52 | 360000 | `5.93e-06` | `3.01e-10` | 0.0000% | 0.0002 | `1.71e-04` |
+| `100k_1Hz_Q5_nophase` | 100000 | 1 | 0.10 | 5.0 | 0.00 | 2300000 | `5.28e-06` | `1.31e-07` | 0.0004% | 0.0001 | `5.73e-05` |
+| `100k_1Hz_Q50_extreme` | 100000 | 1 | 0.01 | 50.0 | 0.00 | 2500000 | `4.52e-06` | `6.30e-09` | 0.0004% | 0.0002 | `4.44e-05` |
+| `100k_1Hz_Q5000_ultra` | 100000 | 1 | 0.0001 | 5000.0 | 0.00 | 2500000 | `2.51e-06` | `1.19e-06` | 0.0001% | 0.0001 | `4.56e-07` |
+| `100k_1Hz_Q50000_jury` | 100000 | 1 | 1e-5 | 50000.0 | 0.00 | 2500000 | `4.49e-06` | `7.13e-07` | 0.0003% | 0.0002 | `8.29e-08` |
+| `100k_1Hz_fc1e-13_rej` | 100000 | 1 | 1e-13 | $5\times 10^{12}$ | 0.00 | — | `JURY_REJECTED` | — | — | — | — |
+
+---
+
+## 4. Limitações Numéricas Efetivamente Identificadas
+
+1. **Superioridade comprovada da forma incremental sobre Direct-Form I (biquad)**:
+   - A $100\text{ kHz} / 1\text{ Hz}$ com $Q = 5000$, a realização incremental em **`float` de 32 bits** (Ref A) alcançou erro RMS relativo de `2.51e-06` frente à Ref B em `double`, praticamente empatando com o erro de `1.19e-06` que o **Direct-Form I em `double` de 64 bits** (Ref C) sofre por cancelamento catastrófico em $a_1 \approx -2 + O(g^2)$. Em `float`, um biquad convencional colapsaria completamente nesse regime.
+2. **Fronteira física de estabilidade de Jury em `float`**:
+   - Para $f_s = 100\text{ kHz}$ e $f_0 = 1\text{ Hz}$, o amortecimento adimensional $c = 2(f_c/f_0)g$ cai abaixo da resolução de `float` relativa a $g^2$ quando $c/g^2 \lesssim \epsilon_{\text{float}}/2 \approx 6\times 10^{-8}$ ($f_c \le 10^{-13}\text{ Hz}$). Nesse ponto, `k1` arredonda para $-2g^2/d$, resultando em $g k_2 - k_1 \le 0$ e rejeição segura por `esp_pr_prepare()`.
+3. **Resolução finita dos estados `(p, q)` em `float`**:
+   - Embora os coeficientes incrementais preservem 24 bits de mantissa, a soma `p_new = p_prev + dp` e `q_new = fmaf(g, p_new + p_prev, q_prev)` continua limitada à mantissa de 24 bits dos estados (`~6e-6` RMS em 2,5 milhões de amostras a $f_s/f_0 = 10^5$).
+4. **Regime DC com ganhos ressonantes muito elevados**:
+   - Confirmado pelo teste upstream `ref_upstream_esp_pr` (`0 Hz: relative RMS error 0.001675`), onde ganhos $K_r = 60{,}000$ amplificam pequeno vazamento DC residual de arredondamento `float` (~0.17% da resposta proporcional DC).

@@ -1,0 +1,6 @@
+# Pinned reference repositories for embedded_pidr Phase 1+ verification & regression.
+# Format: <name> <git_url> <full_commit_sha>
+# NEVER update these hashes automatically without an explicit ADR in docs/development/DECISIONS.md.
+esp_pid https://github.com/smartsensingme/esp_pid.git 6f0e5092a8a86089511c4040ce7396d34c43cef6
+esp_pr https://github.com/smartsensingme/esp_pr.git 9203077344b0701a07ee18d96d42019bb94763fe
+esp_anti_windup https://github.com/smartsensingme/esp_anti_windup.git ba7b730507b0d64069be29a1cc1d0da25bb3f2b8

@@ -1,0 +1,103 @@
+# Phase 1 test infrastructure:
+#   - Isolated compilation of unmodified pinned reference components (esp_pid, esp_pr, esp_anti_windup)
+#   - Independent double-precision reference models (Ref B incremental, Ref C independent Tustin TF, unified PIDR+AW)
+#   - Upstream reference test suites
+#   - Regression reference suites (PID, PR, Anti-Windup)
+#   - Numerical precision suite (fast default + optional prolonged sweep)
+
+find_library(MATH_LIB m)
+set(PIDR_MATH_LINK "")
+if(MATH_LIB)
+    set(PIDR_MATH_LINK "${MATH_LIB}")
+endif()
+
+set(REF_ESP_PID_DIR "${PIDR_REFERENCES_DIR}/esp_pid")
+set(REF_ESP_PR_DIR "${PIDR_REFERENCES_DIR}/esp_pr")
+set(REF_ESP_AW_DIR "${PIDR_REFERENCES_DIR}/esp_anti_windup")
+
+foreach(_ref_dir IN ITEMS "${REF_ESP_PID_DIR}" "${REF_ESP_PR_DIR}" "${REF_ESP_AW_DIR}")
+    if(NOT EXISTS "${_ref_dir}")
+        message(FATAL_ERROR
+            "Pinned reference repository missing: ${_ref_dir}\n"
+            "Run ./scripts/fetch_references.sh to populate ${PIDR_REFERENCES_DIR}."
+        )
+    endif()
+endforeach()
+
+# --- Reference component libraries (compiled untouched with host-only stubs) ---
+
+add_library(ref_esp_pid STATIC "${REF_ESP_PID_DIR}/esp_pid.c")
+target_include_directories(ref_esp_pid PUBLIC
+    "${REF_ESP_PID_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/references/stubs"
+)
+target_link_libraries(ref_esp_pid PUBLIC pidr_build_flags ${PIDR_MATH_LINK})
+
+add_library(ref_esp_pr STATIC "${REF_ESP_PR_DIR}/esp_pr.c")
+target_include_directories(ref_esp_pr PUBLIC
+    "${REF_ESP_PR_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/references/stubs"
+)
+target_link_libraries(ref_esp_pr PUBLIC pidr_build_flags ${PIDR_MATH_LINK})
+
+add_library(ref_esp_anti_windup STATIC "${REF_ESP_AW_DIR}/esp_anti_windup.c")
+target_include_directories(ref_esp_anti_windup PUBLIC
+    "${REF_ESP_AW_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/references/stubs"
+)
+target_link_libraries(ref_esp_anti_windup PUBLIC
+    ref_esp_pid
+    ref_esp_pr
+    pidr_build_flags
+    ${PIDR_MATH_LINK}
+)
+
+# --- Double-precision reference models (Ref B, Ref C, and unified PIDR+AW) ---
+
+add_library(pidr_ref_models STATIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/references/ref_models.c"
+)
+target_include_directories(pidr_ref_models PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/references"
+)
+target_link_libraries(pidr_ref_models PUBLIC pidr_build_flags ${PIDR_MATH_LINK})
+
+# --- Upstream original component tests (unmodified; keep assert() active even in Release) ---
+
+add_executable(ref_upstream_esp_pid "${REF_ESP_PID_DIR}/tests/test_esp_pid.c")
+target_compile_options(ref_upstream_esp_pid PRIVATE -UNDEBUG)
+target_link_libraries(ref_upstream_esp_pid PRIVATE ref_esp_pid)
+add_test(NAME ref_upstream_esp_pid COMMAND ref_upstream_esp_pid)
+
+add_executable(ref_upstream_esp_pr "${REF_ESP_PR_DIR}/tests/test_esp_pr.c")
+target_compile_options(ref_upstream_esp_pr PRIVATE -UNDEBUG)
+target_link_libraries(ref_upstream_esp_pr PRIVATE ref_esp_pr)
+add_test(NAME ref_upstream_esp_pr COMMAND ref_upstream_esp_pr)
+
+add_executable(ref_upstream_esp_anti_windup "${REF_ESP_AW_DIR}/tests/test_group.c")
+target_compile_options(ref_upstream_esp_anti_windup PRIVATE -UNDEBUG)
+target_link_libraries(ref_upstream_esp_anti_windup PRIVATE ref_esp_anti_windup)
+add_test(NAME ref_upstream_esp_anti_windup COMMAND ref_upstream_esp_anti_windup)
+
+# --- Phase 1 Regression Reference Suites ---
+
+add_executable(test_ref_pid "${CMAKE_CURRENT_SOURCE_DIR}/regression/test_ref_pid.c")
+target_link_libraries(test_ref_pid PRIVATE ref_esp_pid pidr_ref_models)
+add_test(NAME test_ref_pid COMMAND test_ref_pid)
+
+add_executable(test_ref_pr "${CMAKE_CURRENT_SOURCE_DIR}/regression/test_ref_pr.c")
+target_link_libraries(test_ref_pr PRIVATE ref_esp_pr pidr_ref_models)
+add_test(NAME test_ref_pr COMMAND test_ref_pr)
+
+add_executable(test_ref_anti_windup "${CMAKE_CURRENT_SOURCE_DIR}/regression/test_ref_anti_windup.c")
+target_link_libraries(test_ref_anti_windup PRIVATE ref_esp_anti_windup pidr_ref_models)
+add_test(NAME test_ref_anti_windup COMMAND test_ref_anti_windup)
+
+# --- Phase 1 Numerical Precision Suite (fast + optional prolonged) ---
+
+add_executable(test_numerical_precision "${CMAKE_CURRENT_SOURCE_DIR}/numerical/test_numerical_precision.c")
+target_link_libraries(test_numerical_precision PRIVATE ref_esp_pr pidr_ref_models)
+if(PIDR_BUILD_LONG_TESTS)
+    target_compile_definitions(test_numerical_precision PRIVATE PIDR_LONG_TESTS=1)
+endif()
+add_test(NAME test_numerical_precision COMMAND test_numerical_precision)

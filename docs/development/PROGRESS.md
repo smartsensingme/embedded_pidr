@@ -131,3 +131,59 @@
 ### Commit
 
 - Registrado no commit da revisão complementar da Fase 0 (ver `git log -n 1`).
+
+---
+
+## Sessão 3 — 2026-12-04 (Fase 1 — Ambiente de testes e referências numéricas)
+
+- **Fase atual**: Fase 1 — Ambiente de testes e referências numéricas (**Validada**)
+- **Objetivo da sessão**: Criar mecanismo reproduzível de obtenção das referências fixadas, infraestrutura CMake/CTest C99 (com sanitizers e separação entre testes rápidos e prolongados), modelos independentes de referência em `double` (Ref B incremental, Ref C função de transferência Tustin independente e PIDR+AW unificado), suítes de regressão/precisão numérica e documentação de tolerâncias. Nenhum código de produção do `embedded_pidr` foi implementado.
+
+### Arquivos Criados ou Modificados
+
+- `tests/references/references.manifest` (criado — URLs e hashes fixados dos 3 repositórios)
+- `scripts/fetch_references.sh` (criado — script reproduzível de clone/checkout/verificação de hashes)
+- `tests/references/stubs/esp_err.h` e `tests/references/stubs/esp_attr.h` (criados — stubs host-only isolados)
+- `CMakeLists.txt` e `tests/CMakeLists.txt` (criados — C99 estrito `-Wall -Wextra -Wpedantic`, sem `-ffast-math`, opções `PIDR_BUILD_TESTS`, `PIDR_BUILD_LONG_TESTS`, `PIDR_ENABLE_SANITIZERS`)
+- `tests/references/ref_models.h` e `tests/references/ref_models.c` (criados — Ref B, Ref C e PIDR+AW unificado em `double`)
+- `tests/regression/test_ref_pid.c` (criado — 2.557 verificações separando P/I/D de anti-windup)
+- `tests/regression/test_ref_pr.c` (criado — comparação Ref A vs Ref B vs Ref C, multi-harmônicos com/sem fase, projeção ortogonal e fast-path)
+- `tests/regression/test_ref_anti_windup.c` (criado — 16.058 verificações comparando `esp_pid + esp_pr + esp_anti_windup` contra `ref_pidr_double_t` e semântica de tracking externo por residual)
+- `tests/numerical/test_numerical_precision.c` (criado — 16 casos de $10\text{ kHz}/60\text{ Hz}$ até $100\text{ kHz}/1\text{ Hz}$, modo rápido e prolongado até 2,5M amostras)
+- `docs/development/NUMERICAL_VALIDATION.md` (criado — tabela completa de resultados, tolerâncias justificadas e limitações numéricas)
+- `docs/development/REQUIREMENTS.md` (adicionado `REQ-PERF-04` com requisitos explícitos de preservação de otimizações)
+- `docs/development/ROADMAP.md` (Fase 1 marcada como **Validada**)
+- `docs/development/PROGRESS.md` (registrada Sessão 3)
+
+### Compilador, Flags e Comandos Executados
+
+- **Compilador**: AppleClang 21.0.0.21000099 (`/usr/bin/cc`, arm64 macOS). Nota de ambiente: GNU GCC nativo não está instalado neste host (`/usr/bin/gcc` é alias para AppleClang); no macOS com Xcode + CommandLineTools divergentes, utilizou-se `-DCMAKE_OSX_SYSROOT=/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk`.
+- **Flags**: `-std=c99 -Wall -Wextra -Wpedantic` (sem `-ffast-math` / `-Ofast`); `-UNDEBUG` nos testes upstream originais para manter `assert()` ativo em `Release`; `-fsanitize=address,undefined -fno-omit-frame-pointer -g` no build de sanitizers.
+- **Comandos**:
+  - `./scripts/fetch_references.sh`
+  - `cmake -S . -B build-host -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_SYSROOT="$SDK" -DPIDR_BUILD_TESTS=ON && cmake --build build-host && ctest --test-dir build-host --output-on-failure`
+  - `cmake -S . -B build-asan -DCMAKE_BUILD_TYPE=Debug -DCMAKE_OSX_SYSROOT="$SDK" -DPIDR_BUILD_TESTS=ON -DPIDR_ENABLE_SANITIZERS=ON && cmake --build build-asan && ctest --test-dir build-asan --output-on-failure`
+  - `cmake -S . -B build-long -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_SYSROOT="$SDK" -DPIDR_BUILD_TESTS=ON -DPIDR_BUILD_LONG_TESTS=ON && cmake --build build-long --target test_numerical_precision && ./build-long/tests/test_numerical_precision`
+
+### Resultados Reais dos Testes
+
+- **Suíte padrão (Release, CTest)**: **Aprovado** — 7/7 testes aprovados em 0.25 s (`ref_upstream_esp_pid`, `ref_upstream_esp_pr`, `ref_upstream_esp_anti_windup`, `test_ref_pid`, `test_ref_pr`, `test_ref_anti_windup`, `test_numerical_precision`).
+- **Suíte com AddressSanitizer + UndefinedBehaviorSanitizer**: **Aprovado** — 7/7 testes aprovados em 1.54 s, zero erros de memória ou comportamento indefinido.
+- **Suíte numérica prolongada (`PIDR_BUILD_LONG_TESTS=ON`)**: **Aprovado** — 16/16 casos executados (até 2.500.000 amostras por caso); detalhes completos em `docs/development/NUMERICAL_VALIDATION.md`.
+- **Build com GNU GCC**: *Indisponível no ambiente atual* (apenas AppleClang disponível no host macOS; GCC será coberto no CI da Fase 11).
+
+### Falhas Encontradas e Correções Durante a Sessão
+
+1. `CMakeTestCCompiler` falhou inicialmente por incompatibilidade entre `ld` do Xcode e `MacOSX27.2.sdk` em CommandLineTools -> resolvido especificando `-DCMAKE_OSX_SYSROOT` do Xcode.
+2. Em `Release`, `-DNDEBUG` desativava `assert()` nos testes upstream -> corrigido com `-UNDEBUG` apenas nos 3 alvos upstream.
+3. Em `test_ref_pr.c`, a tolerância inicial `1e-12` rad na avaliação em forma direta de `Ref C` falhou por `2.86e-12` rad (condicionamento $\epsilon_{\text{double}}/g^2$) -> ajustada com justificativa para `1e-10` rad.
+4. No modo prolongado a $100\text{ kHz}/1\text{ Hz}$ ($Q=5000$), `Ref B vs Ref C` atingiu `1.19e-6` devido à perda de ~10 dígitos do próprio Direct-Form I em `double` -> documentado como evidência experimental da superioridade da forma incremental e ajustada tolerância de `Ref B vs Ref C` para casos extremos ($f_s/f_0 = 10^5$).
+
+### Pendências e Próximo Passo Recomendado
+
+- Limpar diretórios temporários de build antes de avançar se desejado (já estão no `.gitignore`).
+- Aguardar autorização do responsável para iniciar a **Fase 2 — Arquitetura, API e gerenciamento de memória**.
+
+### Commit
+
+- Registrado no commit da Fase 1 (ver `git log -n 1`).
