@@ -134,13 +134,14 @@ Legenda de status:
 **Critério de aceitação**: APIs de tracking externo validadas sem duplicação de correção, com todos os casos de borda e garantias transacionais cobertos por testes automatizados.
 
 ### Fase 6D — Validação integrada, regressão, malha fechada e benchmarks
-**Status Geral**: Pendente
+**Status Geral**: Validado (Fase 6 integralmente concluída; aguardando autorização para iniciar a Fase 7)
 **Dependências**: Fase 6C
 
-- [ ] Validar regressão completa contra composição `esp_pid + esp_pr + esp_anti_windup` (`ba7b730`) com AW ativo (com/sem fase, pesos iguais/desiguais)
-- [ ] Validar escalabilidade $> 16$ ressonadores (até 128) com AW e tracking externo ativos
-- [ ] Implementar suíte automatizada de simulações em malha fechada (1ª/2ª ordem, perturbações harmônicas, saturação prolongada, reversão, tracking externo)
-- [ ] Executar testes numéricos prolongados e benchmarks funcionalmente equivalentes em Debug, Release e ASan/UBSan
+- [V] Auditar alterações nos testes da Fase 6C e atomicidade de `last_step_aw_alpha` sob demanda (`test_phase6d_integrated_faults_scalability`)
+- [V] Validar regressão completa contra composição `esp_pid + esp_pr + esp_anti_windup` (`ba7b730`) com AW e tracking externo ativos (com/sem fase, pesos iguais/desiguais) e análise prolongada de precisão em 10.000 passos (`test_phase6d_openloop_precision`)
+- [V] Validar escalabilidade $N \in \{0, 1, 3, 5, 16, 17, 32, 64, 128\}$ com AW e tracking externo ativos, modelo compartilhado e workspace compartilhado serializado
+- [V] Consolidar suíte reproduzível de simulações em malha fechada (`test_phase6d_closed_loop` com exportação `--csv`), recuperação harmônica DFT (60/180/300/420 Hz) e estudo de cancelamento entre estados internos
+- [V] Executar 22/22 testes em Release, Debug e ASan/UBSan, suíte numérica prolongada e consolidar evidências em `docs/development/INTEGRATED_VALIDATION.md`
 
 **Critério de aceitação**: Fase 6 integralmente validada em malha aberta, malha fechada, regressão contra os 3 componentes originais, escalabilidade e sanitizers.
 

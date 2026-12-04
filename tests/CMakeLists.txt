@@ -223,3 +223,31 @@ target_link_libraries(test_phase6c_tracking_regression PRIVATE
     pidr_build_flags
 )
 add_test(NAME test_phase6c_tracking_regression COMMAND test_phase6c_tracking_regression)
+
+# --- Phase 6D Integrated Validation (Faults, Scalability, Open-Loop Precision, Closed-Loop) ---
+
+add_executable(test_phase6d_integrated_faults_scalability "${CMAKE_CURRENT_SOURCE_DIR}/unit/test_phase6d_integrated_faults_scalability.c")
+target_link_libraries(test_phase6d_integrated_faults_scalability PRIVATE
+    embedded_pidr::embedded_pidr
+    pidr_build_flags
+    ${PIDR_MATH_LINK}
+)
+add_test(NAME test_phase6d_integrated_faults_scalability COMMAND test_phase6d_integrated_faults_scalability)
+
+add_executable(test_phase6d_openloop_precision "${CMAKE_CURRENT_SOURCE_DIR}/regression/test_phase6d_openloop_precision.c")
+target_link_libraries(test_phase6d_openloop_precision PRIVATE
+    embedded_pidr::embedded_pidr
+    ref_esp_anti_windup
+    pidr_ref_models
+    pidr_build_flags
+)
+add_test(NAME test_phase6d_openloop_precision COMMAND test_phase6d_openloop_precision)
+
+add_executable(test_phase6d_closed_loop "${CMAKE_CURRENT_SOURCE_DIR}/numerical/test_phase6d_closed_loop.c")
+target_link_libraries(test_phase6d_closed_loop PRIVATE
+    embedded_pidr::embedded_pidr
+    ref_esp_anti_windup
+    pidr_build_flags
+    ${PIDR_MATH_LINK}
+)
+add_test(NAME test_phase6d_closed_loop COMMAND test_phase6d_closed_loop)

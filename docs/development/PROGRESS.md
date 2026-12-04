@@ -467,3 +467,39 @@
 ### Commit
 
 - Registrado no commit da Fase 6C (ver `git log -n 1`).
+
+
+---
+
+## Sessão 11 — 2026-12-04 (Fase 6D — Validação integrada da Fase 6)
+
+- **Fase atual**: Fase 6D — Validação integrada (**Validada** — Fase 6 integralmente concluída)
+- **Objetivo da sessão**: Auditar as alterações nos testes da Fase 6C e a atomicidade de `last_step_aw_alpha`, validar injeção de falhas integrada em todos os estágios, escalabilidade $N \in \{0, 1, 3, 5, 16, 17, 32, 64, 128\}$ com AW e tracking ativos, precisão prolongada 2-etapas vs 1-etapa vs `double` em 10.000 passos, regressão integrada contra a composição `esp_pid + esp_pr + esp_anti_windup`, simulações reproduzíveis em malha fechada (ZOH exata, recuperação harmônica DFT, cancelamento interno) e consolidar `docs/development/INTEGRATED_VALIDATION.md`.
+
+### Arquivos Criados ou Modificados
+
+- `tests/unit/test_phase6d_integrated_faults_scalability.c` (criado — 1.773 verificações: teste de 7 etapas de `last_step_aw_alpha`, injeção de falhas nos estágios de update/tracking e ressonadores `0, N/2, N-1`, escalabilidade `N = 0..128`, modelo e workspace compartilhados)
+- `tests/regression/test_phase6d_openloop_precision.c` (criado — 224.090 verificações: 10.000 passos 2-etapas vs 1-etapa vs `double` com NRMSE e comparação janela inicial/final, regressão composta em 2.000 passos)
+- `tests/numerical/test_phase6d_closed_loop.c` (criado — 82.641 verificações: plantas ZOH exatas 1ª e 2ª ordem, comparação A/B/C/D, recuperação harmônica DFT 60/180/300/420 Hz, slew-rate + quantização + tracking opcional omitido, estudo de cancelamento interno e flag `--csv`)
+- `tests/CMakeLists.txt` (registrados os 3 novos alvos da Fase 6D — total 22 testes CTest)
+- `docs/development/INTEGRATED_VALIDATION.md` (criado — consolidação completa da Fase 6)
+- `docs/development/{ROADMAP,NUMERICAL_VALIDATION,ANTI_WINDUP_DESIGN,PROGRESS}.md` (atualizados)
+
+### Resultados Reais dos Testes e Verificações
+
+- **Release (`build-host`, AppleClang 21.0.0, `-std=c99 -Wall -Wextra -Wpedantic`)**: **Aprovado** — 22/22 testes CTest aprovados em 0.16 s, zero warnings.
+- **Debug (`build-debug`)**: **Aprovado** — 22/22 testes CTest aprovados em 0.99 s.
+- **ASan + UBSan (`build-asan`)**: **Aprovado** — 22/22 testes CTest aprovados em 3.75 s, zero erros de memória ou UB.
+- **Suíte numérica prolongada (`build-long`, `PIDR_BUILD_LONG_TESTS=ON`)**: **Aprovado** — `test_numerical_precision` aprovado em 0.20 s.
+- **Auditoria estática (`include/`, `src/`)**: **Aprovado** — zero símbolos proibidos (`CLEAN: zero forbidden symbols`).
+- **Consumo de memória**: inalterado (`112 B` / `128 B` / `24 B` / `48 B` / `32 B` / `8 B`).
+- **Nenhum defeito no núcleo de produção foi encontrado**; zero arquivos de `include/` ou `src/` precisaram ser alterados.
+
+### Limitações e Próximo Passo
+
+- Validação em hardware embarcado, relocação IRAM/ITCM/CCM e benchmarks em ciclos de CPU pertencem às Fases 8–10.
+- Aguardar aprovação da Fase 6D e autorização explícita para iniciar a **Fase 7 — Validação numérica, segurança de memória e desempenho genérico**.
+
+### Commit
+
+- Registrado no commit da Fase 6D (ver `git log -n 1`).

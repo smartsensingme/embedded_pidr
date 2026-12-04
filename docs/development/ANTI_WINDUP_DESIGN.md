@@ -189,3 +189,11 @@ O `esp_pid` (`6f0e509`) difere em dois pontos independentes: (1) usa fator linea
 - **Contrato de conclusão e retry**: toda chamada válida que retorna `PIDR_OK` (inclusive no-op com `correction == 0.0f`, $T_t = 0$ ou `last_dt_valid == false`) consome a oportunidade de tracking da amostra (`tracking_applied = true`). Qualquer falha (`PIDR_ERR_INVALID_ARG`, `PIDR_ERR_INVALID_STATE`, `PIDR_ERR_NUMERIC`, `PIDR_ERR_UNSUPPORTED`) preserva integralmente todos os estados e permite retry com argumento válido.
 - **Restrição `ADR-017` aprovada e implementada**: `PIDR_AW_EULER_LEGACY` retorna `PIDR_ERR_UNSUPPORTED` em ambas as APIs sem alterar nenhum campo do controlador.
 - **Equivalência 2-etapas vs 1-etapa em `float` e `double`**: validada em `test_phase6c_tracking_regression.c` (PID `3.58e-7`, PR `4.01e-5..7.25e-5`, PIDR `2.57e-5..2.44e-4`), compatível com o piso de precisão `float`-vs-`double` em 1.200 passos acoplados.
+
+
+---
+
+## 11. Encerramento da Fase 6 (Validação Integrada 6D, 2026-12-04)
+
+- Toda a arquitetura de anti-windup centralizado e tracking externo (Fases 6A, 6B, 6C e 6D) está implementada e validada sem alterações matemáticas adicionais.
+- Relatório consolidado de auditoria da Fase 6C, atomicidade de `last_step_aw_alpha`, precisão prolongada em 10.000 passos, malha fechada ZOH exata (plantas de 1ª e 2ª ordem), recuperação harmônica DFT e estudo de cancelamento interno disponível em `docs/development/INTEGRATED_VALIDATION.md`.

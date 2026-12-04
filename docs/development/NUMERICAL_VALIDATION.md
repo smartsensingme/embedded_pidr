@@ -173,3 +173,13 @@ Executada via `test_phase6c_external_tracking` (384 verificações) e `test_phas
 - **Simulações preliminares em malha fechada (saturação interna $\pm 10$, atuador externo dinâmico $\pm 3{,}2 / \pm 2{,}2$, saturação prolongada e reversão de referência)**:
   - Planta 1ª ordem: sem tracking (`ISE = 1.0562`, `max|I| = 11.38`) vs com tracking (`ISE = 0.7941`, `max|I| = 4.92`, **-25% ISE, -57% `max|I`**).
   - Planta 2ª ordem: sem tracking (`ISE = 1.1012`, `max|I| = 11.53`) vs com tracking (`ISE = 0.9781`, `max|I| = 5.11`, **-11% ISE, -56% `max|I`**).
+
+
+---
+
+## 9. Validação Numérica Prolongada da Fase 6D (2026-12-04)
+
+- Executada análise prolongada de 10.000 passos (60 ciclos a 60 Hz) em `test_phase6d_openloop_precision.c`:
+  - `PIDR_phase` ($\max|x_{ref}| = 47{,}77$): erro 2-etapas vs 1-etapa $\max = 2{,}63\times 10^{-4}$, `NRMSE = 1.91e-06`, janela inicial/final `2.44e-4 / 2.52e-4`; vs `double`: $\max = 2{,}41\times 10^{-4}$, `NRMSE = 1.85e-06`, janela inicial/final `2.29e-4 / 2.38e-4` (**zero deriva sistemática**).
+- Recuperação de rejeição harmônica (DFT exata de 6 ciclos a 6000 Hz em `test_phase6d_closed_loop.c`): após saturação prolongada assimétrica + colapso dinâmico do atuador, todas as componentes 60/180/300/420 Hz recuperaram atenuação $> 97\%$ (`H60 = 0.0076`, `H180 = 0.0040`, `H300 = 0.0018`, `H420 = 0.0008`).
+- Detalhes completos em `docs/development/INTEGRATED_VALIDATION.md`.
