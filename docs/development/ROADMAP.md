@@ -99,17 +99,50 @@ Legenda de status:
 
 ---
 
-## Fase 6 — Anti-windup centralizado e tracking externo
-**Status Geral**: Pendente
+## Fase 6 — Anti-windup centralizado e tracking externo (Subdividida em 6A–6D)
+
+### Fase 6A — Fundamentação matemática, análise das alternativas e decisões arquiteturais
+**Status Geral**: Validado (aguardando aprovação dos ADRs 012–016 e autorização para iniciar a Fase 6B)
 **Dependências**: Fase 5
 
-- [ ] Implementar `src/pidr_anti_windup.c` com $\alpha_{aw} = -\operatorname{expm1}(-T_s/T_t)$ pré-calculado em `double`
-- [ ] Implementar normalização de pesos ($w_I + \sum w_{R,j} = 1$) e distribuição ponderada para integrador e ressonadores (`track_p`, `track_q`)
-- [ ] Implementar `pidr_apply_tracking()` com residual $\Delta u_{ext} = u_{actual} - u_{sat}$ sem duplicação de correção e proteção contra chamadas repetidas/fora de ordem
-- [ ] Implementar simulações de malha fechada (plantas 1ª/2ª ordem, perturbações harmônicas, saturação de atuador)
-- [ ] Validar regressão contra `esp_pid`, `esp_pr` e composição `esp_pid + esp_pr + esp_anti_windup`
+- [V] Auditar ajuste de teste da Fase 5 (confirmado erro de setup isolado em teste sem ocultar regressões)
+- [V] Formalizar equações definitivas com índices temporais, demonstração de $\Delta I + \sum \Delta u_{R,j} = \delta$ e análise de quantização em `docs/development/ANTI_WINDUP_DESIGN.md`
+- [V] Executar simulações comparativas em malha fechada (1ª e 2ª ordem, $N \in \{1, 3, 7\}$, tracking externo) via `tests/numerical/sim_phase6a_aw_policies.c`
+- [V] Registrar propostas de decisões arquiteturais (`ADR-012` a `ADR-016`) e planos detalhados das Fases 6B, 6C e 6D
 
-**Critério de aceitação**: Testes isolados, de regressão e de malha fechada aprovados; ausência de correção duplicada e garantias transacionais verificadas.
+**Critério de aceitação**: Fundamentação matemática completa, simulações reproduzíveis registradas, zero alterações no núcleo de produção, ADRs pendentes apresentados para aprovação.
+
+### Fase 6B — Implementação do anti-windup interno centralizado
+**Status Geral**: Pendente (aguardando aprovação da Fase 6A e ADRs 012–016)
+**Dependências**: Fase 6A
+
+- [ ] Implementar cálculo de `aw_alpha` em `double` e normalização global (`AUTO` hierárquica / `EXPLICIT`) em `src/pidr_prepare.c`
+- [ ] Criar `src/pidr_anti_windup.c` com correção do integrador, projeção ortogonal ressonante (`track_p`, `track_q`) e fast-path `if (correction == 0.0f)`
+- [ ] Integrar nos 3 caminhos especializados de `src/pidr_update.c` (incluindo modo legado Euler em PID puro se aprovado no `ADR-014`)
+- [ ] Validar regressão estrita contra `esp_pr` (`9203077`) com AW ativo, `esp_pid` (legado vs exponencial), pesos zero, $T_t=0$ e atomicidade sob Debug, Release e ASan/UBSan
+
+**Critério de aceitação**: Anti-windup interno operacional nos 3 caminhos com zero regressão no fast-path não saturado, regressão estrita contra `esp_pr` com AW aprovada e zero falhas em ASan/UBSan.
+
+### Fase 6C — Implementação do tracking externo
+**Status Geral**: Pendente
+**Dependências**: Fase 6B
+
+- [ ] Implementar `pidr_apply_tracking()` e `pidr_apply_tracking_for_sample()` em `src/pidr_anti_windup.c` sobre residual $\Delta u_{ext} = u_{actual} - u_{sat}$
+- [ ] Garantir atomicidade transacional independente, retry após falha, rejeição de duplicatas/atrasos e fast-path quando residual = 0
+- [ ] Validar todos os casos de borda (`dt` inválido, $T_t = 0$, `actual_output` fora dos limites, `sample_id` incorreto, overflow) sob Debug, Release e ASan/UBSan
+
+**Critério de aceitação**: APIs de tracking externo validadas sem duplicação de correção, com todos os casos de borda e garantias transacionais cobertos por testes automatizados.
+
+### Fase 6D — Validação integrada, regressão, malha fechada e benchmarks
+**Status Geral**: Pendente
+**Dependências**: Fase 6C
+
+- [ ] Validar regressão completa contra composição `esp_pid + esp_pr + esp_anti_windup` (`ba7b730`) com AW ativo (com/sem fase, pesos iguais/desiguais)
+- [ ] Validar escalabilidade $> 16$ ressonadores (até 128) com AW e tracking externo ativos
+- [ ] Implementar suíte automatizada de simulações em malha fechada (1ª/2ª ordem, perturbações harmônicas, saturação prolongada, reversão, tracking externo)
+- [ ] Executar testes numéricos prolongados e benchmarks funcionalmente equivalentes em Debug, Release e ASan/UBSan
+
+**Critério de aceitação**: Fase 6 integralmente validada em malha aberta, malha fechada, regressão contra os 3 componentes originais, escalabilidade e sanitizers.
 
 ---
 

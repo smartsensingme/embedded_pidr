@@ -176,3 +176,12 @@ target_link_libraries(bench_pidr_host PRIVATE
     ref_esp_anti_windup
     pidr_build_flags
 )
+
+# --- Phase 6A Closed-Loop Anti-Windup Policy Prototype Simulation ---
+
+add_executable(sim_phase6a_aw_policies "${CMAKE_CURRENT_SOURCE_DIR}/numerical/sim_phase6a_aw_policies.c")
+target_link_libraries(sim_phase6a_aw_policies PRIVATE
+    ref_esp_anti_windup
+    pidr_ref_models
+    pidr_build_flags
+)

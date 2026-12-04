@@ -1,6 +1,6 @@
 # Arquitetura do Projeto `embedded_pidr`
 
-> **Status do Documento**: Fase 5 (**Implementado**: API pública `include/embedded_pidr.h`, preparação completa `src/pidr_prepare.c`, ciclo de vida `src/pidr_lifecycle.c`, diagnósticos `src/pidr_diagnostics.c`, núcleo PID `src/pidr_pid_core.c`, núcleo ressonante incremental `src/pidr_resonator_core.c` e coordenação global unificada PIDR `src/pidr_update.c` com saturação global única e ponto de integração para AW; **Planejado**: anti-windup centralizado e tracking externo na Fase 6).
+> **Status do Documento**: Fase 6A (**Implementado**: Fases 2–5 completas; **Projetado em `ANTI_WINDUP_DESIGN.md`**: anti-windup centralizado para Fase 6B e tracking externo para Fase 6C, aguardando aprovação dos ADRs 012–016).
 
 ---
 

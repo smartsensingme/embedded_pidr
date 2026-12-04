@@ -355,3 +355,34 @@
 ### Commit
 
 - Registrado no commit da Fase 5 (ver `git log -n 1`).
+
+---
+
+## Sessão 8 — 2026-12-04 (Fase 6A — Fundamentação Matemática e Projeto do Anti-Windup)
+
+- **Fase atual**: Fase 6A — Fundamentação matemática, análise das alternativas e decisões arquiteturais (**Validada**)
+- **Objetivo da sessão**: Reorganizar a Fase 6 em 6A/6B/6C/6D no `ROADMAP.md`, auditar o ajuste de teste da Fase 5, formalizar matematicamente o anti-windup centralizado e o tracking externo, executar simulações comparativas em malha fechada (1ª e 2ª ordem, $N=1,3,7$) em ambiente de testes, e propor `ADR-012` a `ADR-016` sem alterar o núcleo de produção.
+
+### Arquivos Criados ou Modificados
+
+- `docs/development/ANTI_WINDUP_DESIGN.md` (criado — especificação matemática completa, prova de distribuição, casos de borda, resultados das simulações e planos 6B/6C/6D)
+- `tests/numerical/sim_phase6a_aw_policies.c` (criado — protótipo reproduzível de simulações em malha fechada comparando 8 configurações de políticas em 1ª ordem e tracking externo em 2ª ordem)
+- `tests/CMakeLists.txt` (registrado alvo `sim_phase6a_aw_policies`)
+- `docs/development/ROADMAP.md` (Fase 6 subdividida em 6A [Validado], 6B, 6C e 6D)
+- `docs/development/DECISIONS.md` (adicionados `ADR-012` a `ADR-016` como Propostas aguardando aprovação)
+- `docs/development/ARCHITECTURE.md` e `PROGRESS.md` (atualizados)
+
+### Verificações Executadas
+
+- **Núcleo de produção (`include/`, `src/`)**: **0 arquivos modificados** (estritamente Fase 6A).
+- **Auditoria do ajuste de teste da Fase 5**: confirmado que a adição de `pidr_reset(&ctrl)` em `test_phase5_pidr_unification.c:259` corrigiu apenas estado residual `q` deixado pelo passo 4 do próprio teste, sem alterar código de produção nem relaxar tolerâncias.
+- **Simulações de políticas (`sim_phase6a_aw_policies`)**: executadas com sucesso; política hierárquica ($\beta=0{,}5$) manteve recuperação ~95 ms e `ISE ≈ 0.0346` de $N=1$ a $N=7$, enquanto uniforme degradou para `ISE = 0.1772` (5,1× pior) e `max|I| = 6.83` (3,7× pior) em $N=7$.
+- **Suíte CTest existente**: 15/15 aprovados (Release).
+
+### Pendências e Próximo Passo
+
+- Aguardar aprovação do responsável sobre `ADR-012`, `ADR-013`, `ADR-014`, `ADR-015` e `ADR-016` e autorização para iniciar a **Fase 6B — Implementação do anti-windup interno centralizado**.
+
+### Commit
+
+- Registrado no commit da Fase 6A (ver `git log -n 1`).
