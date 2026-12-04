@@ -1,0 +1,22 @@
+/*
+ * SPDX-License-Identifier: MIT
+ *
+ * STM32H743ZI (NUCLEO-H743ZI) Devicetree overlay for executable ITCM.
+ *
+ * stm32h7.dtsi already defines:
+ *   - itcm: memory@0 (64 KiB, compatible = "zephyr,memory-region", "arm,itcm",
+ *                     zephyr,memory-region = "ITCM")
+ *   - dtcm: memory@20000000 (128 KiB, compatible = "zephyr,memory-region", "arm,dtcm",
+ *                            zephyr,memory-region = "DTCM")
+ *
+ * nucleo_h743zi.dts already sets zephyr,dtcm = &dtcm in chosen, but does NOT
+ * set zephyr,itcm = &itcm. Setting zephyr,itcm here ensures Zephyr's
+ * soc/st/stm32/stm32h7x/soc_m7.c initializes 64-bit ITCM ECC on reset before
+ * relocated code is copied from Flash into ITCM.
+ */
+
+/ {
+	chosen {
+		zephyr,itcm = &itcm;
+	};
+};

@@ -3,10 +3,10 @@
 > **Documento de continuidade entre sessões.** Ler obrigatoriamente no início e atualizar ao final de toda sessão de trabalho (ver `AGENTS.md`).
 
 - **Última atualização**: 2026-12-04
-- **Última fase concluída**: **Fase 8 — Integração nativa com ESP-IDF** *(Validada em compilação, linkedição e auditoria ELF/MAP; execução em hardware físico pendente por ausência de placa conectada)*
-- **Próxima fase pendente**: **Fase 9 — Integração nativa com Zephyr RTOS** *(aguardando aprovação da Fase 8 e autorização explícita)*
-- **Commit base anterior (Fase 7)**: `356eb38e8a5c8e5d1886dbdfbe9ebf9c3f8b7a11`
-- **Commit da Fase 8**: ver `git log -n 1` após conclusão desta sessão.
+- **Última fase concluída**: **Fase 9 — Integração nativa com Zephyr RTOS** *(Validada em compilação, linkedição e auditoria ELF/MAP; execução em hardware físico pendente por ausência de placa conectada)*
+- **Próxima fase pendente**: **Fase 10 — Benchmarks em microcontroladores e otimização final** *(aguardando aprovação da Fase 9 e autorização explícita)*
+- **Commit base anterior (Fase 8)**: `ab6ff6cd2c87aca39486c32ff803bffd542e9f74`
+- **Commit da Fase 9**: ver `git log -n 1` após conclusão desta sessão.
 
 ---
 
@@ -22,32 +22,28 @@
 
 ## 2. Decisões Arquiteturais Vigentes (`docs/development/DECISIONS.md`)
 
-- `ADR-002` a `ADR-018` aprovadas/implementadas (`ADR-001` substituída por `ADR-006`).
-- Destaques: núcleo ISO C99 100% puro sem dependências de framework (`ADR-006`/`ADR-007`/`ADR-018`), preparação atômica em 2 passos com 0 B workspace (`ADR-007`), realização incremental SOGI-Tustin 0-ULP com `fmaf()` (`ADR-006`), anti-windup exponencial pós-amostra com política hierárquica $\beta = 0{,}5$ (`ADR-012`..`ADR-014`), tracking externo opcional com `sample_id` (`ADR-015`..`ADR-017`), e integração ESP-IDF externa via `LDFRAGMENTS` (`noflash`) sem atributos no núcleo (`ADR-018`).
+- `ADR-002` a `ADR-019` aprovadas/implementadas (`ADR-001` substituída por `ADR-006`).
+- Destaques: núcleo ISO C99 100% puro sem dependências de framework (`ADR-006`/`ADR-007`/`ADR-018`/`ADR-019`), preparação atômica em 2 passos com 0 B workspace (`ADR-007`), realização incremental SOGI-Tustin 0-ULP com `fmaf()` (`ADR-006`), anti-windup exponencial pós-amostra com política hierárquica $\beta = 0{,}5$ (`ADR-012`..`ADR-014`), tracking externo opcional com `sample_id` (`ADR-015`..`ADR-017`), integração ESP-IDF externa via `LDFRAGMENTS` (`ADR-018`), e integração Zephyr externa via `zephyr_code_relocate()` com validações estritas de memória executável, anti-sobreposição STM32G4 e ECC ITCM STM32H7 (`ADR-019`).
 
 ---
 
 ## 3. Funcionalidades Implementadas e Validadas
 
-- **Núcleo portátil C99 (`include/embedded_pidr.h`, `src/*.c`)**: congelado desde a Fase 7 (`0` bytes alterados na Fase 8), `0` warnings sob flags estritas, `0` símbolos proibidos.
-  - Ciclo de vida, preparação em `double -> float`, validação estrita de Jury pós-quantização, diagnósticos opcionais (`pidr_prepare.c`, `pidr_lifecycle.c`, `pidr_diagnostics.c`).
-  - Núcleo PID fixo/variável, núcleo ressonante incremental SOGI-Tustin ($N \ge 0$ arbitrário, com/sem fase), coordenação unificada PIDR, anti-windup centralizado e tracking externo opcional (`pidr_pid_core.c`, `pidr_resonator_core.c`, `pidr_anti_windup.c`, `pidr_update.c`).
-- **Build CMake genérico**: biblioteca estática e compartilhada (`BUILD_SHARED_LIBS`), target `embedded_pidr::embedded_pidr`, C99 e C++17 sem `.references/`, 23/23 testes CTest aprovados em Release, Debug e ASan+UBSan.
-- **Integração nativa ESP-IDF (Fase 8)**:
-  - `CMakeLists.txt` (dual), `idf_component.yml` (`idf: ">=5.0"`), `Kconfig` (`CONFIG_EMBEDDED_PIDR_IN_IRAM`, padrão `n`), `esp_idf/linker.lf` (relocação seletiva `noflash` das 4 unidades críticas + `pidr_get_sample_id`).
-  - Exemplos em `examples/esp_idf/{pid_basic,pidr_multiresonant,pidr_iram_relocation}` (C e C++).
-  - Auditoria automatizada `scripts/verify_esp_idf_elf.py` aprovada em **15/15 builds ESP-IDF v6.0** (`esp32`, `esp32s3`, `esp32p4`, `esp32c3`, `esp32c6`).
-  - Tamanhos reais 32 bits medidos: `pidr_model_t = 96 B`, `pidr_controller_t = 104 B`, `pidr_workspace_t = 12 B`.
+- **Núcleo portátil C99 (`include/embedded_pidr.h`, `src/*.c`)**: congelado desde a Fase 7 (`0` bytes alterados nas Fases 8 e 9), `0` warnings sob flags estritas, `0` símbolos proibidos.
+- **Build CMake genérico**: biblioteca estática e compartilhada (`BUILD_SHARED_LIBS`), target `embedded_pidr::embedded_pidr`, C99 e C++17 sem `.references/`, **23/23 CTest** aprovados em Release e ASan+UBSan.
+- **Integração nativa ESP-IDF (Fase 8, `ESP_IDF_INTEGRATION.md`)**: `CMakeLists.txt` dual, `idf_component.yml` (`idf: ">=5.0"`), `Kconfig` (`CONFIG_EMBEDDED_PIDR_IN_IRAM=n`), `esp_idf/linker.lf`, exemplos em `examples/esp_idf/`, auditoria `scripts/verify_esp_idf_elf.py` aprovada em 15/15 builds ESP-IDF v6.0 (revalidada em `esp32` IRAM na Fase 9).
+- **Integração nativa Zephyr RTOS (Fase 9, `ZEPHYR_INTEGRATION.md`)**:
+  - `zephyr/{module.yml,Kconfig,CMakeLists.txt}` (`CONFIG_EMBEDDED_PIDR_RELOCATE=n` padrão; `AUTO` ITCM→CCM executável e `MANUAL` validado; `NOKEEP` + `FILTER ".*pidr_get_sample_id"`; versão mínima proposta `>= 3.7 LTS`, testada em `4.4.99`).
+  - Exemplos em `examples/zephyr/{pid_basic,pidr_multiresonant,pidr_relocation}` com overlays `nucleo_g474re.overlay` (`sram0` 96 KiB + `ccm0@0x10000000` 32 KiB) e `nucleo_h743zi.overlay` (`chosen { zephyr,itcm = &itcm; }`).
+  - Auditoria `scripts/verify_zephyr_elf.py` aprovada em **9/9 configurações** (`nucleo_g474re`, `nucleo_h743zi`, `nucleo_f446ze`), **7/7 testes negativos** rejeitados com `FATAL_ERROR`, **18× `vfma.f32`** em hardware, pilha estática (`pidr_update` máx. `132 B`), `sizeof(pidr_model_t) = 84 B` (ARM AAPCS short enums).
 
 ---
 
 ## 4. Limitações e Pendências Conhecidas
 
-- **Hardware físico ESP32/S3/P4**: nenhuma placa USB conectada; execução em hardware e teste prático de cache-off pendentes (Fase 10 ou quando hardware estiver disponível).
-- **ESP-IDF 5.x**: compatibilidade por análise (`idf >= 5.0`); não compilado empiricamente por ausência de instalação local 5.x.
-- **Alvos sem FPU (ESP32-C3/C6)**: `fmaf()` chama `libm` em Flash (não cache-off safe sem relocar `libm:s_fmaf`).
-- **Modo variável (`PIDR_TIMING_VARIABLE`)**: chama `expm1f()` em Flash em todos os alvos (e `__divsf3` em Flash no ESP32).
-- **Zephyr / STM32**: ainda não iniciado (Fase 9). `west` 1.5.0 detectado no host; verificar SDK Zephyr e `arm-none-eabi-gcc` ao iniciar a Fase 9.
+- **Hardware físico (ESP32/S3/P4 e STM32G474/H743)**: nenhuma placa USB conectada; execução física, validação prática de cache-off e medições de ciclos pertencem à Fase 10 (ou quando hardware estiver disponível).
+- **Versões anteriores de SDKs**: ESP-IDF 5.x (`>=5.0`) e Zephyr `3.7 LTS` avaliados por análise; compilação empírica pendente em CI.
+- **Veneers/Flash no Zephyr**: em `N > 0`, `pidr_resonator_commit` chama `memcpy()` em Flash via `__memcpy_veneer` (e `expm1f()` em Flash no modo variável via `__expm1f_veneer`). `CONFIG_LTO` é mutuamente exclusivo com `CONFIG_CODE_DATA_RELOCATION` no Zephyr.
 
 ---
 
@@ -59,21 +55,32 @@ SDK=/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Develop
 cmake -S . -B build-host -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_SYSROOT="$SDK" -DPIDR_BUILD_TESTS=ON
 cmake --build build-host && ctest --test-dir build-host --output-on-failure
 
-# Build + auditoria ELF/MAP ESP-IDF v6.0 (exemplo esp32 IRAM)
-source ~/.espressif/v6.0/esp-idf/export.sh
-idf.py -C examples/esp_idf/pidr_iram_relocation -B examples/esp_idf/pidr_iram_relocation/build-esp32-iram \
-       -DIDF_TARGET=esp32 -DSDKCONFIG=examples/esp_idf/pidr_iram_relocation/build-esp32-iram/sdkconfig build
-python3 scripts/verify_esp_idf_elf.py \
-       --elf examples/esp_idf/pidr_iram_relocation/build-esp32-iram/embedded_pidr_iram_relocation.elf \
-       --map examples/esp_idf/pidr_iram_relocation/build-esp32-iram/embedded_pidr_iram_relocation.map \
-       --toolchain-prefix xtensa-esp32-elf- --expect-iram
+# Build + auditoria ELF/MAP Zephyr (STM32G474 CCM SRAM)
+source ~/.zephyr/exports.sh
+west build -p always -b nucleo_g474re -d build-zephyr/g474-ccm examples/zephyr/pidr_relocation -- \
+  -DZEPHYR_EXTRA_MODULES="$(pwd)" -DEXTRA_CONF_FILE="prj_relocate.conf"
+python3 scripts/verify_zephyr_elf.py \
+  --elf build-zephyr/g474-ccm/zephyr/zephyr.elf \
+  --map build-zephyr/g474-ccm/zephyr/zephyr.map \
+  --toolchain-prefix "$ZEPHYR_SDK_INSTALL_DIR/gnu/arm-zephyr-eabi/bin/arm-zephyr-eabi-" \
+  --expect-region CCM --expect-get-sample-id-relocated --expect-fma
+
+# Build + auditoria ELF/MAP Zephyr (STM32H743 ITCM + DTCM)
+west build -p always -b nucleo_h743zi -d build-zephyr/h743-itcm-dtcm examples/zephyr/pidr_relocation -- \
+  -DZEPHYR_EXTRA_MODULES="$(pwd)" -DEXTRA_CONF_FILE="prj_relocate.conf;prj_dtcm.conf"
+python3 scripts/verify_zephyr_elf.py \
+  --elf build-zephyr/h743-itcm-dtcm/zephyr/zephyr.elf \
+  --map build-zephyr/h743-itcm-dtcm/zephyr/zephyr.map \
+  --toolchain-prefix "$ZEPHYR_SDK_INSTALL_DIR/gnu/arm-zephyr-eabi/bin/arm-zephyr-eabi-" \
+  --expect-region ITCM --expect-get-sample-id-relocated --expect-data-region DTCM --expect-fma
 ```
 
 ---
 
-## 6. Critérios de Aceitação da Próxima Fase (Fase 9 — Integração Zephyr RTOS)
+## 6. Plano e Critérios de Aceitação da Próxima Fase (Fase 10 — Benchmarks Embarcados)
 
-1. Preservar integralmente `include/` e `src/` em ISO C99 puro (zero `#ifdef __ZEPHYR__`, zero `__ramfunc`, zero headers Zephyr).
-2. Criar `zephyr/module.yml`, `zephyr/CMakeLists.txt` e `zephyr/Kconfig` com relocação opcional desabilitada por padrão e seleção automática/manual (`ITCM` / `CCM` / `SRAM`) via `zephyr_code_relocate()`, falhando explicitamente (sem fallback silencioso para Flash) se a região solicitada não existir no alvo.
-3. Criar exemplos e overlays Devicetree para **STM32G474 (CCM SRAM)** e **STM32H7 (ITCM + documentação DTCM para dados)**.
-4. Compilar e inspecionar ELF/MAP nos alvos disponíveis (ou registrar explicitamente ausência de Zephyr SDK/toolchain) sem quebrar CMake genérico nem ESP-IDF.
+1. **Alvos**: ESP32, ESP32-S3, ESP32-P4 (ESP-IDF, contador de ciclos CPU) e STM32G474, STM32H743 (Zephyr, `DWT->CYCCNT`), mantendo o harness genérico de host (`benchmarks/generic/`).
+2. **Matriz de memória**: Flash vs IRAM (ESP32/S3/P4); Flash vs CCM SRAM (STM32G474); Flash vs ITCM+SRAM vs ITCM+DTCM (STM32H743).
+3. **Cenários separados**: operação não saturada, saturação (AW interno), tracking externo, compensação de fase (off/on), escalando $N \in \{0, 1, 3, 5, 16\}$ e comparando vs `esp_pid`/`esp_pr`/`esp_anti_windup` onde aplicável.
+4. **Métricas**: ciclos de CPU (mediana, média, máximo, jitter), ciclos/tempo por ressonador, pilha, Flash/RAM, efeito de `-O2`/`-O3`/`-Os` e LTO (quando suportado).
+5. **Critério de aceitação**: harnesses `benchmarks/esp_idf/` e `benchmarks/zephyr/` compiláveis e auditáveis (com execução física registrada quando hardware estiver conectado, ou explicitamente pendente se ausente), zero regressões numéricas ou de portabilidade C99.

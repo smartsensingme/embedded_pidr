@@ -597,4 +597,55 @@
 
 ### Commit
 
-- Registrado no commit da Fase 8 (ver `git log -n 1`).
+- Registrado no commit da Fase 8 (`ab6ff6cd2c87aca39486c32ff803bffd542e9f74`).
+
+---
+
+## Sessão 14 — 2026-12-04 (Fase 9 — Integração nativa com Zephyr RTOS)
+
+- **Fase atual**: Fase 9 — Integração nativa com Zephyr RTOS (**Validada em compilação, linkedição e auditoria ELF/MAP**; execução em hardware físico pendente por ausência de placa conectada)
+- **Objetivo da sessão**: Implementar a integração nativa do `embedded_pidr` como módulo Zephyr RTOS (`zephyr/{module.yml,Kconfig,CMakeLists.txt}`, exemplos `examples/zephyr/`, overlays Devicetree para STM32G474 CCM SRAM e STM32H743 ITCM/DTCM, e auditor `scripts/verify_zephyr_elf.py`), preservando 100% da portabilidade ISO C99 em `include/` e `src/`, executar matriz de compilação, testes negativos, auditoria FPU/FMA/dependências/LTO/ABI/pilha e revalidar CMake genérico e ESP-IDF v6.0.
+
+### Ambiente Zephyr Descoberto e Utilizado
+
+- **Zephyr RTOS**: `4.4.99` (`v4.4.0-3838-gab92232cfcd1`, ativado via `source ~/.zephyr/exports.sh`)
+- **Zephyr SDK / Toolchain**: `zephyr-sdk-1.0.1` (`arm-zephyr-eabi-gcc 14.3.0`, GNU ld `2.43.1`), West `v1.5.0`, CMake `4.5.0`, DTC `1.8.1`, Python `3.13.13`
+- **Hardware físico conectado**: Nenhum (`/dev/cu.Bluetooth-Incoming-Port`, `/dev/cu.debug-console` apenas).
+- **Versão mínima proposta**: `>= 3.7 LTS` (por `zephyr_code_relocate()` com `NOKEEP`/`FILTER` e `dt_comp_path()`/`zephyr,memory-region`; compatibilidade por análise; compilação empírica executada em `4.4.99`).
+
+### Arquivos Criados ou Modificados
+
+- `include/*`, `src/*`: **0 arquivos modificados** (`git diff ab6ff6c -- include/ src/` vazio; auditoria estática CLEAN).
+- `zephyr/module.yml`, `zephyr/Kconfig`, `zephyr/CMakeLists.txt` (criados — módulo nativo Zephyr, relocação `CONFIG_EMBEDDED_PIDR_RELOCATE=n` padrão, `AUTO` ITCM→CCM executável e `MANUAL` validado, `NOKEEP`, `FILTER ".*pidr_get_sample_id"`, bloqueios anti double-counting STM32G4, ECC ITCM STM32H7, e regiões não executáveis).
+- `examples/zephyr/pid_basic/` (criado — PID fixo `N=0` em Flash).
+- `examples/zephyr/pidr_multiresonant/` (criado — PIDR 60/180/300 Hz com fase, AW interno e tracking `sample_id`).
+- `examples/zephyr/pidr_relocation/` (criado — `prj.conf`, `prj_relocate.conf`, `prj_dtcm.conf`, `boards/nucleo_g474re.overlay`, `boards/nucleo_h743zi.overlay`).
+- `scripts/verify_zephyr_elf.py` (criado — auditoria automatizada de regiões `MEMORY`, VMA/LMA, `data_copy_xip_relocation`, símbolos críticos/não-críticos, `vfma.f32`, chamadas externas, veneers e tamanhos `.map`).
+- `docs/development/ZEPHYR_INTEGRATION.md` (criado) e `docs/development/{CURRENT_STATE,DECISIONS,ROADMAP,ARCHITECTURE,PORTABILITY_VALIDATION,PROGRESS}.md` (atualizados; criado `ADR-019`).
+
+### Resultados Reais dos Testes e Auditorias
+
+- **Matriz Zephyr (`4.4.99`, 9/9 configurações + `verify_zephyr_elf.py`)**: **Aprovado** em todas:
+  - `nucleo_g474re` (`pidr_relocation` Flash, CCM `AUTO`, CCM `MANUAL` `RODATA=n`, `pid_basic`, `pidr_multiresonant`).
+  - `nucleo_h743zi` (`pidr_relocation` Flash, ITCM+SRAM, ITCM+DTCM).
+  - `nucleo_f446ze` (`pid_basic`, alvo genérico sem TCM).
+- **Testes negativos da relocação (7/7)**: **Aprovado** — todos rejeitados com `FATAL_ERROR` sem fallback silencioso (região inexistente, `DTCM`, `FLASH`, alvo sem TCM em `AUTO`, CCM somente-dados em `nucleo_f429zi`, `sram0` 128 KiB sobreposto a `ccm0@0x10000000` no STM32G474, `ITCM` sem `chosen { zephyr,itcm }` no STM32H743).
+- **Auditoria FPU/FMA/dependências/LTO/ABI/pilha**:
+  - Cortex-M4F (`-mfpu=fpv4-sp-d16 -mfloat-abi=hard`) e Cortex-M7 (`-mfpu=fpv5-d16 -mfloat-abi=hard`): **18× `vfma.f32`** em hardware; zero chamadas a `libm fmaf()`.
+  - Veneers identificados em CCM/ITCM: `__memcpy_veneer` → `memcpy` em Flash (apenas `N > 0`) e `__expm1f_veneer` → `expm1f` em Flash (apenas modo variável).
+  - LTO no Zephyr: `config LTO` declara `depends on !CODE_DATA_RELOCATION` (mutuamente exclusivos no Zephyr; `NOKEEP` + `--gc-sections` validado em CCM/ITCM).
+  - ABI ARM Cortex-M: `pidr_model_t = 84 B` (-12 B vs ESP-IDF por short enums AAPCS), `pidr_controller_t = 104 B`, `pidr_workspace_t = 12 B`, `pidr_diagnostics_t = 48 B`, `pidr_resonator_coeff_t = 32 B`, `pidr_resonator_state_t = 8 B`.
+  - Pilha estática (`-fstack-usage -Os` Cortex-M4F): `pidr_update` máx. `132 B` na cadeia, `pidr_apply_tracking*` máx. `56 B`, `pidr_get_sample_id = 0 B`, `pidr_prepare` máx. `384 B`.
+- **Revalidação de integrações anteriores**:
+  - CMake genérico Release (`23/23 CTest`, 0.30 s), ASan+UBSan (`23/23 CTest`, 3.95 s), biblioteca compartilhada (`libembedded_pidr.dylib`): **Aprovado**.
+  - ESP-IDF v6.0 representativo (`esp32` IRAM + `verify_esp_idf_elf.py`): **VERIFICATION PASSED** (`IRAM=4285 B, FLASH_TEXT=6167 B`).
+- **Execução em hardware físico STM32G474 / STM32H743**: *Não executado / indisponível no ambiente* (nenhuma placa conectada).
+
+### Limitações e Próximo Passo
+
+- Validação em hardware físico STM32G474 / STM32H743 e benchmarks definitivos de ciclos/latência/jitter pertencem à **Fase 10**.
+- Aguardar aprovação da **Fase 9** e autorização explícita para iniciar a **Fase 10 — Benchmarks em microcontroladores e otimização final**.
+
+### Commit
+
+- Registrado no commit da Fase 9 (ver `git log -n 1`).

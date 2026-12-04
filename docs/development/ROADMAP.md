@@ -175,13 +175,13 @@ Legenda de status:
 ---
 
 ## Fase 9 — Integração Zephyr RTOS
-**Status Geral**: Pendente
+**Status Geral**: Validado em compilação, linkedição e auditoria ELF/MAP (execução em hardware físico pendente por ausência de placa conectada; aguardando aprovação para iniciar a Fase 10 — Benchmarks)
 **Dependências**: Fase 7 (pode rodar após Fase 8)
 
-- [ ] Criar `zephyr/module.yml`, `zephyr/CMakeLists.txt`, `zephyr/Kconfig`
-- [ ] Implementar relocação via `zephyr_code_relocate()` com seleção automática (ITCM / CCM / SRAM) e manual, sem fallback silencioso para Flash
-- [ ] Criar exemplos e overlays Devicetree para STM32G474 (CCM SRAM) e STM32H7 (ITCM + documentação DTCM)
-- [ ] Compilar e verificar ELF/MAP (quando SDK Zephyr disponível; caso contrário registrar pendência)
+- [V] Criar `zephyr/module.yml`, `zephyr/CMakeLists.txt`, `zephyr/Kconfig` sem alterar `include/` nem `src/` (`CONFIG_EMBEDDED_PIDR_RELOCATE=n` por padrão)
+- [V] Implementar relocação via `zephyr_code_relocate()` (`NOKEEP` + `FILTER ".*pidr_get_sample_id"`) com seleção automática (`ITCM` -> CCM executável) e manual, sem fallback silencioso para Flash e com bloqueios de segurança (DTCM, STM32F4 CCM, aliasing `sram0`/CCM no STM32G474, ECC ITCM no STM32H7)
+- [V] Criar exemplos (`examples/zephyr/{pid_basic,pidr_multiresonant,pidr_relocation}`), overlays Devicetree (`nucleo_g474re.overlay`, `nucleo_h743zi.overlay`) e script automatizado `scripts/verify_zephyr_elf.py`
+- [V] Compilar e auditar matriz completa em Zephyr `4.4.99` / SDK `1.0.1` (`nucleo_g474re`, `nucleo_h743zi`, `nucleo_f446ze`, 7/7 testes negativos, FPU/FMA 18× `vfma.f32`, ABI ARM, pilha `-fstack-usage`) e revalidar CMake genérico + ESP-IDF v6.0
 
 **Critério de aceitação**: Módulo Zephyr implementado e validado nos alvos disponíveis; limitações de placa/Devicetree/toolchain documentadas.
 

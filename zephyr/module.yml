@@ -1,0 +1,4 @@
+name: embedded_pidr
+build:
+  cmake: zephyr
+  kconfig: zephyr/Kconfig

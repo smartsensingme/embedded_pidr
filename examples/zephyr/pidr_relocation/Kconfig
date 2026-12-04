@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MIT
+
+config APP_PIDR_DATA_IN_DTCM
+	bool "Place critical PIDR buffers (model, controller, states, workspace) in DTCM"
+	default n
+	help
+	  Demonstrates application-controlled placement of embedded_pidr
+	  data structures into DTCM using Zephyr's __dtcm_bss_section on
+	  targets that expose zephyr,dtcm (e.g. STM32H743).
+
+	  NOTE: DTCM is not accessible by general-purpose DMA1/DMA2 on STM32H7
+	  (only CPU and MDMA can access DTCM).
+
+source "Kconfig.zephyr"

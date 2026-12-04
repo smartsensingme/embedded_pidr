@@ -1,0 +1,31 @@
+/*
+ * SPDX-License-Identifier: MIT
+ *
+ * STM32G474RE (NUCLEO-G474RE) Devicetree overlay for executable CCM SRAM.
+ *
+ * Reference: ST AN4296 ("Use STM32F3/STM32G4 CCM SRAM with IAR/Keil/GCC")
+ * and RM0440 (STM32G4 Series Reference Manual):
+ *   - SRAM1:    80 KiB at 0x20000000 .. 0x20013FFF
+ *   - SRAM2:    16 KiB at 0x20014000 .. 0x20017FFF
+ *   - CCM SRAM: 32 KiB physically mapped at BOTH:
+ *       * 0x10000000 .. 0x10007FFF (zero wait-state I-Bus/D-Bus alias, executable)
+ *       * 0x20018000 .. 0x2001FFFF (contiguous SRAM bus alias)
+ *
+ * CRITICAL: Default stm32g474Xe.dtsi assigns 128 KiB to sram0
+ * (0x20000000..0x2001FFFF), which includes the 0x20018000 alias of CCM SRAM.
+ * We MUST shrink sram0 to 96 KiB (0x20000000..0x20017FFF) so the same 32 KiB
+ * physical SRAM is NEVER double-counted!
+ */
+
+&sram0 {
+	reg = <0x20000000 DT_SIZE_K(96)>;
+};
+
+/ {
+	ccm0: memory@10000000 {
+		compatible = "zephyr,memory-region", "mmio-sram";
+		reg = <0x10000000 DT_SIZE_K(32)>;
+		zephyr,memory-region = "CCM";
+		zephyr,memory-region-flags = "rwx";
+	};
+};

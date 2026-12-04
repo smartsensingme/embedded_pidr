@@ -1,0 +1,105 @@
+# Copyright (c) 2026 embedded_pidr contributors
+# SPDX-License-Identifier: MIT
+
+menuconfig EMBEDDED_PIDR
+	bool "embedded_pidr portable PID + multiresonant controller library"
+	default n
+	help
+	  Enable the standalone ISO C99 embedded_pidr library providing unified
+	  proportional, integral, derivative, and arbitrary-count SOGI-Tustin
+	  multiresonant digital control with centralized anti-windup and optional
+	  external actuator tracking.
+
+if EMBEDDED_PIDR
+
+config EMBEDDED_PIDR_RELOCATE
+	bool "Relocate critical real-time path to low-latency executable RAM"
+	default n
+	depends on ARCH_HAS_CODE_DATA_RELOCATION
+	select CODE_DATA_RELOCATION
+	help
+	  Selectively relocate the real-time critical compilation units
+	  (pidr_update.c, pidr_pid_core.c, pidr_resonator_core.c,
+	  pidr_anti_windup.c, and optionally pidr_get_sample_id()) using
+	  Zephyr's native zephyr_code_relocate() mechanism.
+
+	  Model preparation, lifecycle management, and on-demand diagnostics
+	  remain in Flash.
+
+	  Disabled by default. When enabled, a valid executable target region
+	  must be available (no silent fallback to Flash).
+
+if EMBEDDED_PIDR_RELOCATE
+
+choice EMBEDDED_PIDR_RELOCATE_REGION_MODE
+	prompt "Target memory region selection mode"
+	default EMBEDDED_PIDR_RELOCATE_AUTO
+	help
+	  Choose whether embedded_pidr automatically selects a specialized
+	  executable memory region from Devicetree (ITCM, then executable CCM
+	  SRAM) or uses an application-specified linker memory region name.
+
+config EMBEDDED_PIDR_RELOCATE_AUTO
+	bool "Automatic (ITCM -> executable CCM SRAM)"
+	help
+	  Automatically discover an executable low-latency region from the
+	  active Devicetree in strict priority order:
+	    1. Executable ITCM (compatible = "arm,itcm", e.g. STM32H7).
+	    2. Executable CCM SRAM on verified families (e.g. STM32G474 at
+	       0x10000000 with non-overlapping sram0).
+	  Fails the CMake configuration with a clear error if no eligible
+	  specialized executable region exists (never falls back silently to
+	  Flash or conventional SRAM).
+
+config EMBEDDED_PIDR_RELOCATE_MANUAL
+	bool "Manual memory region name"
+	help
+	  Explicitly specify the target linker memory region name via
+	  CONFIG_EMBEDDED_PIDR_MEMORY_REGION (e.g. "ITCM", "CCM", "RAM").
+	  The region is validated against Devicetree/linker definitions and
+	  checked for executability; invalid or non-executable regions fail
+	  configuration immediately.
+
+endchoice
+
+config EMBEDDED_PIDR_MEMORY_REGION
+	string "Manual target memory region name"
+	depends on EMBEDDED_PIDR_RELOCATE_MANUAL
+	default ""
+	help
+	  Exact linker memory region name to pass to zephyr_code_relocate(),
+	  matching a Devicetree zephyr,memory-region property (such as "ITCM"
+	  or "CCM") or the standard linker "RAM" region.
+
+	  Non-executable regions (such as DTCM, FLASH, or data-only CCM on
+	  STM32F4) are rejected at CMake configure time.
+
+config EMBEDDED_PIDR_RELOCATE_RODATA
+	bool "Also relocate read-only data (.rodata) of critical units"
+	default y
+	help
+	  Relocate read-only constants, literal pools, and jump tables from
+	  the critical units alongside .text (_TEXT_RODATA instead of _TEXT).
+	  Disable only if the target region is strictly instruction-only or
+	  to conserve space in small TCM/CCM regions.
+
+config EMBEDDED_PIDR_RELOCATE_GET_SAMPLE_ID
+	bool "Relocate pidr_get_sample_id() individually via section filter"
+	default y
+	help
+	  Use zephyr_code_relocate(... FILTER ".*pidr_get_sample_id") on
+	  src/pidr_lifecycle.c to relocate only pidr_get_sample_id() into the
+	  selected low-latency region while keeping pidr_init(), pidr_reset(),
+	  and all other lifecycle helpers in Flash.
+
+config EMBEDDED_PIDR_RELOCATE_NOKEEP
+	bool "Allow linker garbage collection (NOKEEP) on relocated code"
+	default y
+	help
+	  Pass NOKEEP to zephyr_code_relocate() so --gc-sections can discard
+	  unreferenced functions from relocated units (for example,
+	  pidr_update_variable_dt() or tracking helpers when unused).
+
+endif # EMBEDDED_PIDR_RELOCATE
+
+endif # EMBEDDED_PIDR
