@@ -73,7 +73,7 @@ Validado em `tests/numerical/test_phase7_portability_numerical.c` (400.575 verif
 
 ## 5. Consumo de Memória RAM (Medido 64 bits / Estimado 32 bits)
 
-- Estruturas no host 64 bits (inalteradas): `pidr_model_t = 112 B` (~96 B em 32b), `pidr_controller_t = 128 B` (~104 B em 32b), `pidr_workspace_t = 24 B` (~12 B em 32b), `pidr_diagnostics_t = 48 B`, `pidr_resonator_coeff_t = 32 B`, `pidr_resonator_state_t = 8 B`.
+- Estruturas no host 64 bits (inalteradas) e **32 bits medidos na Fase 8** (Xtensa ESP32/S3 e RISC-V ESP32-P4/C3/C6 — ver `docs/development/ESP_IDF_INTEGRATION.md`): `pidr_model_t = 112 B` (**96 B** em 32b), `pidr_controller_t = 128 B` (**104 B** em 32b), `pidr_workspace_t = 24 B` (**12 B** em 32b), `pidr_diagnostics_t = 48 B` (**48 B** em 32b), `pidr_resonator_coeff_t = 32 B` (**32 B** em 32b), `pidr_resonator_state_t = 8 B` (**8 B** em 32b).
 - **Cenários representativos (host 64 bits, sem diagnósticos individuais)**:
   - 1 instância PID puro ($N=0$): `112 + 128 + 0 = 240 B`.
   - 3 instâncias trifásicas PIDR ($N=5$) compartilhando 1 modelo + 1 workspace serializado: `272 (modelo) + 3*168 (instâncias) + 64 (workspace) = 840 B` (`280 B/fase`).

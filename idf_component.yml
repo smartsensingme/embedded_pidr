@@ -1,0 +1,6 @@
+version: "0.1.0"
+description: "Portable C99 proportional-integral-derivative multi-resonant (PIDR) controller with centralized anti-windup and optional IRAM relocation"
+license: "MIT"
+dependencies:
+  idf:
+    version: ">=5.0"

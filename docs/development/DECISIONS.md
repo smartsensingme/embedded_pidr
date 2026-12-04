@@ -239,3 +239,17 @@ Este arquivo mantém um histórico cumulativo e imutável das decisões arquitet
 - **Contexto**: Em `PIDR_AW_EULER_LEGACY` (`ADR-014`), o anti-windup interno aplica correção linear $\Delta t / T_t$ e **recompõe a saída na mesma amostra**, podendo trazer `output` para dentro dos limites quando $\Delta t / T_t > 1$. Consequentemente, o residual $\Delta u_{ext} = u_{actual} - u_{sat}$ perde a propriedade de decomposição ortogonal sobre $u_{sat}$ definida em `ADR-002`, gerando risco de dupla correção ou sobrecorreção se `pidr_apply_tracking*()` for combinado com o modo legado.
 - **Decisão Adotada**: Em `pidr_apply_tracking()` e `pidr_apply_tracking_for_sample()`, retornar `PIDR_ERR_UNSUPPORTED` quando `model->anti_windup_mode == PIDR_AW_EULER_LEGACY`, preservando integralmente estados, diagnósticos, `sample_id` e flags de tracking. Aplicações que exigem tracking externo devem utilizar o modo padrão `PIDR_AW_EXPONENTIAL`.
 - **Justificativa**: Elimina ambiguidade matemática e qualquer possibilidade de dupla correção no modo legado, mantendo o contrato de residual exato restrito ao modo exponencial pós-amostra.
+
+---
+
+## ADR-018: Integração Nativa ESP-IDF Externa ao Núcleo, Versão Mínima `>=5.0` e Relocação Seletiva `noflash`
+
+- **Data**: 2026-12-04
+- **Status**: **Implementada e Validada em Compilação/ELF/MAP (Fase 8)**
+- **Contexto**: O núcleo C99 (`include/`, `src/`) não pode conter atributos (`IRAM_ATTR`, `DRAM_ATTR`), headers nem condicionais do ESP-IDF. Durante a auditoria do ELF da Fase 8 no ESP-IDF v6.0, observou-se ainda que `pidr_get_sample_id()` reside em `src/pidr_lifecycle.c` (unidade de Flash), mas pode ser chamada na malha de tempo real junto a `pidr_apply_tracking_for_sample()`.
+- **Decisão Adotada**:
+  1. Utilizar `CMakeLists.txt` dual (`if(ESP_PLATFORM) ... idf_component_register(... LDFRAGMENTS "esp_idf/linker.lf")`), `Kconfig` com `CONFIG_EMBEDDED_PIDR_IN_IRAM` desabilitado por padrão (`default n`), e `idf_component.yml` com restrição `idf: ">=5.0"` (baseada nas APIs efetivamente usadas; testado empiricamente em ESP-IDF v6.0 e compatível por análise com v5.x).
+  2. Relocar seletivamente em `esp_idf/linker.lf` via esquema `noflash` (`text -> iram0_text`, `rodata -> dram0_data`) apenas `pidr_update`, `pidr_pid_core`, `pidr_resonator_core`, `pidr_anti_windup` e a função isolada `pidr_lifecycle: pidr_get_sample_id`, mantendo preparação, ciclo de vida e diagnósticos em Flash.
+  3. Rejeitar com `FATAL_ERROR` em `CMakeLists.txt` (sem fallback silencioso para Flash) caso `CONFIG_EMBEDDED_PIDR_IN_IRAM=y` seja solicitado em alvo sem suporte (ex.: `IDF_TARGET=linux`) ou com `linker.lf` ausente.
+  4. Distinguir explicitamente Objetivo A (desempenho em IRAM) de Objetivo B (execução segura sem cache): o modo fixo exponencial em ESP32/ESP32-S3/ESP32-P4 atende ambos no plano de código/constantes (requerendo dados da aplicação em DRAM interna, nunca PSRAM), enquanto modo variável (`expm1f` em Flash), Euler legado no ESP32 (`__divsf3` em Flash) e alvos sem FPU como ESP32-C3/C6 (`fmaf` da `libm` em Flash) não são cache-off safe sem relocação adicional de bibliotecas pela aplicação.
+- **Justificativa**: Preserva 100% da portabilidade ISO C99 do núcleo, conserva IRAM, evita falha oculta de `pidr_get_sample_id()` em Flash sob cache-off e documenta com precisão o comportamento real observado no disassembly de cada arquitetura.

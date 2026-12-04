@@ -1,0 +1,2 @@
+# Default placement: library remains in Flash (zero extra IRAM consumption).
+CONFIG_EMBEDDED_PIDR_IN_IRAM=n

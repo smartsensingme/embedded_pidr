@@ -1,0 +1,4 @@
+# Relocate the 4 real-time critical compilation units of embedded_pidr out of
+# Flash via esp_idf/linker.lf (scheme 'noflash': IRAM text + DRAM rodata).
+# Preparation, lifecycle, and diagnostics remain in Flash.
+CONFIG_EMBEDDED_PIDR_IN_IRAM=y

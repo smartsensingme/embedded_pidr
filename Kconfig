@@ -1,0 +1,29 @@
+menu "Embedded PIDR Controller"
+
+    config EMBEDDED_PIDR_IN_IRAM
+        bool "Place real-time critical path in internal RAM (IRAM/DRAM)"
+        default n
+        help
+            When enabled, relocates the real-time critical compilation units
+            (pidr_update, pidr_pid_core, pidr_resonator_core, pidr_anti_windup)
+            out of Flash using the ESP-IDF linker fragment (esp_idf/linker.lf,
+            scheme 'noflash': executable code and literal pools in IRAM,
+            read-only constants in DRAM).
+
+            Preparation, lifecycle, and on-demand diagnostics (pidr_prepare,
+            pidr_lifecycle, pidr_diagnostics) remain in Flash to conserve
+            internal memory.
+
+            Important caveats:
+            - Application-allocated data (pidr_model_t, pidr_controller_t,
+              resonator coefficients/states, workspace, diagnostics) must also
+              reside in internal DRAM (not PSRAM) if cache-off execution is
+              required.
+            - Variable-dt exponential anti-windup may call libm expm1f(), which
+              can reside in Flash unless explicitly relocated. Fixed-dt mode
+              avoids libm calls in the critical path.
+            - Relocating code to IRAM does not automatically make calling
+              floating-point code from an ISR safe; consult the target's FPU
+              in ISR restrictions in ESP-IDF.
+
+endmenu

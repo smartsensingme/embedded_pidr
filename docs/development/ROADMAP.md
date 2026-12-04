@@ -162,15 +162,15 @@ Legenda de status:
 ---
 
 ## Fase 8 — Integração ESP-IDF
-**Status Geral**: Pendente
+**Status Geral**: Validado em compilação, linkedição e auditoria ELF/MAP (execução em hardware físico pendente por ausência de placa conectada; aguardando aprovação para iniciar a Fase 9 — Zephyr)
 **Dependências**: Fase 7
 
-- [ ] Configurar `CMakeLists.txt` dual (CMake puro + `idf_component_register`), `idf_component.yml`, `Kconfig` (`CONFIG_EMBEDDED_PIDR_IN_IRAM` padrão `n`)
-- [ ] Criar `esp_idf/linker.lf` para relocação seletiva do caminho crítico na IRAM (preparação permanece em Flash)
-- [ ] Criar exemplos ESP-IDF (incluindo IRAM)
-- [ ] Compilar para alvos ESP32 / ESP32-S3 / ESP32-P4 e inspecionar ELF/MAP (quando ESP-IDF disponível; caso contrário registrar pendência)
+- [V] Configurar `CMakeLists.txt` dual (CMake puro estático/compartilhado + `idf_component_register`), `idf_component.yml` (`idf: ">=5.0"`), `Kconfig` (`CONFIG_EMBEDDED_PIDR_IN_IRAM` padrão `n`) sem alterar `include/` nem `src/`
+- [V] Criar `esp_idf/linker.lf` para relocação seletiva (`noflash`) das 4 unidades de tempo real + `pidr_lifecycle: pidr_get_sample_id`, mantendo preparação/ciclo de vida/diagnósticos em Flash e sem fallback silencioso
+- [V] Criar exemplos ESP-IDF (`examples/esp_idf/pid_basic`, `pidr_multiresonant` com C++, e `pidr_iram_relocation` com `DRAM_ATTR`) e script automatizado `scripts/verify_esp_idf_elf.py`
+- [V] Compilar 15 configurações em ESP-IDF v6.0 (`esp32`, `esp32s3`, `esp32p4`, `esp32c3`, `esp32c6`, `IN_IRAM=n/y`), auditar ELF/MAP, `fmaf()`, `memcpy()`, `expm1f()`, `__divsf3`, tamanhos reais em 32 bits e revalidar CMake genérico (23/23 CTest + ASan/UBSan + shared lib + C99/C++17)
 
-**Critério de aceitação**: Integração ESP-IDF implementada e compilada; posicionamento em IRAM verificado em ELF/MAP (ou pendência de toolchain/hardware explicitamente registrada).
+**Critério de aceitação**: Integração ESP-IDF implementada e compilada; posicionamento em IRAM verificado em ELF/MAP (execução em hardware físico explicitamente registrada como pendente por ausência de placa conectada).
 
 ---
 

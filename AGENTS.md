@@ -27,14 +27,15 @@ O projeto unifica e evolui os três componentes de referência obrigatórios (qu
 Ao iniciar qualquer sessão de trabalho neste repositório, o agente DEVE executar os seguintes passos **antes** de modificar qualquer arquivo:
 
 1. Ler este arquivo (`AGENTS.md`);
-2. Ler `docs/development/REQUIREMENTS.md`;
-3. Ler `docs/development/ARCHITECTURE.md`;
-4. Ler `docs/development/ROADMAP.md`;
-5. Ler as decisões relevantes em `docs/development/DECISIONS.md`;
-6. Ler `docs/development/PROGRESS.md`;
-7. Verificar o estado do repositório (`git status`, `git log -n 5`);
-8. Identificar a fase atual e eventuais decisões pendentes de aprovação;
-9. Continuar estritamente a partir do ponto registrado, sem pular fases.
+2. Ler `docs/development/CURRENT_STATE.md`;
+3. Ler `docs/development/REQUIREMENTS.md`;
+4. Ler `docs/development/ARCHITECTURE.md`;
+5. Ler `docs/development/ROADMAP.md`;
+6. Ler as decisões relevantes em `docs/development/DECISIONS.md`;
+7. Ler `docs/development/PROGRESS.md`;
+8. Verificar o estado do repositório (`git status`, `git log -n 5`);
+9. Identificar a fase atual e eventuais decisões pendentes de aprovação;
+10. Continuar estritamente a partir do ponto registrado, sem pular fases.
 
 ---
 
@@ -103,6 +104,7 @@ Toda integração com frameworks e posicionamento em memória (IRAM, CCM SRAM, I
 
 Ao final de cada sessão ou alteração relevante:
 
+- Atualizar `docs/development/CURRENT_STATE.md` com a última fase concluída, próxima fase pendente, commit de referência, decisões vigentes, resultados verificados, limitações, pendências e comandos reproduzíveis.
 - Atualizar `docs/development/PROGRESS.md` com data, fase, arquivos alterados, comandos executados, resultados reais de testes (distinguindo claramente: *aprovado*, *reprovado*, *não executado*, *indisponível no ambiente*), limitações, pendências, próximo passo e hash do commit.
 - Atualizar `docs/development/ROADMAP.md` distinguindo **Concluído** (implementado) de **Validado** (verificado com evidência).
 - Registrar toda decisão arquitetural relevante em `docs/development/DECISIONS.md` com novo `ADR-NNN` (nunca sobrescrever ADRs antigos; superceder com novo ADR).

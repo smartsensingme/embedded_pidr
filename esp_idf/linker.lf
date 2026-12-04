@@ -1,0 +1,25 @@
+# ESP-IDF linker fragment for embedded_pidr
+#
+# Relocates ONLY the 4 real-time critical compilation units out of Flash
+# when CONFIG_EMBEDDED_PIDR_IN_IRAM=y:
+#   - pidr_update.c          (pidr_update, pidr_update_variable_dt)
+#   - pidr_pid_core.c        (pidr_pid_eval_fixed, pidr_pid_eval_variable_dt, pidr_pid_commit)
+#   - pidr_resonator_core.c  (pidr_resonator_eval, pidr_resonator_commit)
+#   - pidr_anti_windup.c     (pidr_aw_*, pidr_apply_tracking, pidr_apply_tracking_for_sample)
+#
+# Scheme 'noflash' maps:
+#   text   -> iram0_text  (executable code + Xtensa literal pools)
+#   rodata -> dram0_data  (read-only constants, jump tables)
+#
+# Non-critical units (pidr_prepare, pidr_lifecycle, pidr_diagnostics) remain
+# in Flash (default scheme) to conserve IRAM.
+
+[mapping:embedded_pidr]
+archive: libembedded_pidr.a
+entries:
+    if EMBEDDED_PIDR_IN_IRAM = y:
+        pidr_update (noflash)
+        pidr_pid_core (noflash)
+        pidr_resonator_core (noflash)
+        pidr_anti_windup (noflash)
+        pidr_lifecycle: pidr_get_sample_id (noflash)

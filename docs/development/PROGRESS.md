@@ -542,3 +542,59 @@
 ### Commit
 
 - Registrado no commit da Fase 7 (ver `git log -n 1`).
+
+---
+
+## Sessão 13 — 2026-12-04 (Fase 8 — Integração nativa com ESP-IDF)
+
+- **Fase atual**: Fase 8 — Integração nativa com ESP-IDF (**Validada em compilação, linkedição e auditoria ELF/MAP**; execução em hardware físico pendente por ausência de placa conectada)
+- **Objetivo da sessão**: Implementar a integração nativa do `embedded_pidr` como componente ESP-IDF (`CMakeLists.txt` dual, `idf_component.yml`, `Kconfig`, `esp_idf/linker.lf`, exemplos reproduzíveis e script de auditoria ELF/MAP) preservando 100% da portabilidade ISO C99 em `include/` e `src/`, compilar e auditar a matriz de alvos prioritários (`esp32`, `esp32s3`, `esp32p4`) e adicionais (`esp32c3`, `esp32c6`) com `CONFIG_EMBEDDED_PIDR_IN_IRAM` desabilitado e habilitado, analisar `fmaf()`, `memcpy()`, `expm1f()`, `__divsf3`, tamanhos reais em 32 bits, revalidar CMake genérico e criar `CURRENT_STATE.md` e `ESP_IDF_INTEGRATION.md`.
+
+### Ambiente ESP-IDF Descoberto e Utilizado
+
+- **SDK**: ESP-IDF `v6.0` (`/Users/jalexdefranca/.espressif/v6.0/esp-idf`, ativado via `source ~/.espressif/v6.0/esp-idf/export.sh`)
+- **Toolchains**: `xtensa-esp-elf-gcc` `15.2.0` (`esp-15.2.0_20251204`) e `riscv32-esp-elf-gcc` `15.2.0` (`esp-15.2.0_20251204`)
+- **Hardware físico conectado**: Nenhum (`/dev/cu.Bluetooth-Incoming-Port`, `/dev/cu.debug-console` apenas).
+- **ESP-IDF 5.x**: Não instalado nesta máquina (compatibilidade `>=5.0` estabelecida por análise técnica).
+
+### Arquivos Criados ou Modificados
+
+- `include/*`, `src/*`: **0 arquivos modificados** (`git diff 356eb38 -- include/ src/` vazio; auditoria estática CLEAN).
+- `CMakeLists.txt` (adaptado para modo dual `if(ESP_PLATFORM)` + CMake genérico com suporte a `BUILD_SHARED_LIBS` e erro explícito se `CONFIG_EMBEDDED_PIDR_IN_IRAM=y` em alvo sem suporte).
+- `idf_component.yml` (criado — `version: "0.1.0"`, `license: "MIT"`, `idf: ">=5.0"`).
+- `Kconfig` (criado — `CONFIG_EMBEDDED_PIDR_IN_IRAM`, padrão `n`).
+- `esp_idf/linker.lf` (criado — relocação seletiva `noflash` de `pidr_update`, `pidr_pid_core`, `pidr_resonator_core`, `pidr_anti_windup` e `pidr_lifecycle: pidr_get_sample_id`).
+- `examples/esp_idf/pid_basic/` (criado — PID fixo `N=0`, sem buffers ressonantes, AW interno).
+- `examples/esp_idf/pidr_multiresonant/` (criado — PIDR 60/180/300 Hz com fase, AW interno, tracking externo com `sample_id` + `cpp_compat_check.cpp`).
+- `examples/esp_idf/pidr_iram_relocation/` (criado — `CONFIG_EMBEDDED_PIDR_IN_IRAM=y`, `DRAM_ATTR` em buffers da aplicação, exercita fixo, tracking e variável).
+- `scripts/verify_esp_idf_elf.py` (criado — auditoria automatizada de seções ELF, símbolos críticos/não-críticos, instruções FMA, chamadas externas e tamanhos `.map`).
+- `docs/development/ESP_IDF_INTEGRATION.md` e `docs/development/CURRENT_STATE.md` (criados).
+- `AGENTS.md`, `docs/development/{DECISIONS,ROADMAP,ARCHITECTURE,PORTABILITY_VALIDATION,PROGRESS}.md` (atualizados; criado `ADR-018`).
+
+### Resultados Reais dos Testes e Auditorias
+
+- **Matriz ESP-IDF v6.0 (15/15 builds + `verify_esp_idf_elf.py`)**: **Aprovado** — zero erros de compilação/linkedição e 100% dos símbolos nas seções esperadas:
+  - `pidr_iram_relocation` (`IN_IRAM=n` e `IN_IRAM=y`) em **ESP32**, **ESP32-S3**, **ESP32-P4**, **ESP32-C3**, **ESP32-C6** (10 builds).
+  - `pid_basic` (`IN_IRAM=n`) em **ESP32**, **ESP32-S3**, **ESP32-P4** (3 builds; custo do código ressonante incorporado: `699–704 B` em `pidr_resonator_core.c.obj`).
+  - `pidr_multiresonant` (C + C++ `cpp_compat_check.cpp`, `IN_IRAM=n`) em **ESP32** e **ESP32-P4** (2 builds).
+- **Auditoria FMA e dependências externas**:
+  - **ESP32 / ESP32-S3**: 18× `madd.s` (hardware fused), `memcpy`/`memset` em ROM, `expm1f` em Flash (só var-dt exp.); `__divsf3` em Flash no ESP32 (só var-dt/Euler legado) e em ROM no ESP32-S3.
+  - **ESP32-P4**: 18× `fmadd.s` (hardware fused), `fdiv.s` em hardware, `memcpy` em IRAM, `memset` em ROM, `expm1f` em Flash (só var-dt exp.).
+  - **ESP32-C3 / ESP32-C6** (sem FPU): 0 FMA em hardware; `fmaf()` chama `libm` em **Flash** (não cache-off safe para ressonadores/AW sem relocar `libm:s_fmaf`).
+- **Delta IRAM da biblioteca (`IN_IRAM=n` → `y`, `-Og`)**: ESP32 `+4.285 B`, ESP32-S3 `+4.309 B`, ESP32-P4 `+3.838 B` (+4 B DRAM `.rodata`), ESP32-C3 `+7.148 B` (+8 B), ESP32-C6 `+7.152 B` (+8 B).
+- **Tamanhos reais 32 bits**: `pidr_model_t = 96 B`, `pidr_controller_t = 104 B`, `pidr_workspace_t = 12 B`, `pidr_diagnostics_t = 48 B`, `pidr_resonator_coeff_t = 32 B`, `pidr_resonator_state_t = 8 B`.
+- **CMake genérico (host AppleClang 21.0.0)**:
+  - Release estática (`build-host`): **23/23 CTest aprovados** (0.27 s).
+  - ASan + UBSan (`build-asan`): **23/23 CTest aprovados** (3.59 s).
+  - Biblioteca compartilhada (`-DBUILD_SHARED_LIBS=ON -DPIDR_BUILD_TESTS=OFF`): **Aprovado** (`libembedded_pidr.dylib`).
+  - Consumidor independente sem `.references/` (C99 e C++17): **Aprovado**.
+- **Execução em hardware físico ESP32**: *Não executado / indisponível no ambiente* (nenhuma placa conectada).
+
+### Limitações e Próximo Passo
+
+- Execução em hardware físico ESP32/S3/P4 e teste prático com cache desabilitado permanecem pendentes até disponibilidade de placa (ou Fase 10).
+- Aguardar aprovação da **Fase 8** e autorização explícita para iniciar a **Fase 9 — Integração Zephyr RTOS**.
+
+### Commit
+
+- Registrado no commit da Fase 8 (ver `git log -n 1`).
