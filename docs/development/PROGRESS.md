@@ -503,3 +503,42 @@
 ### Commit
 
 - Registrado no commit da Fase 6D (ver `git log -n 1`).
+
+
+---
+
+## Sessão 12 — 2026-12-04 (Fase 7 — Validação geral do núcleo portátil)
+
+- **Fase atual**: Fase 7 — Validação numérica, segurança de memória e desempenho genérico (**Validada** — núcleo portátil C99 congelado e pronto para Fases 8–9)
+- **Objetivo da sessão**: Auditar portabilidade ISO C99 sob warnings estritos, validar matriz de otimização (`-O0`, `-O2`, `-O3`, `-Os`, `-O3 -flto`) e sanitizers (ASan+UBSan), inspecionar instruções FMA, símbolos externos (`nm -u`), consumo de pilha e tamanho de código (`.text`), validar subnormais/FTZ, fronteira de Jury, ensaio prolongado de 200.000 amostras com AW/tracking intermitentes, consumo CMake independente (C99/C++17 sem `.references/`), esclarecer restrições da Planta 1 em `INTEGRATED_VALIDATION.md` e planejar detalhadamente a Fase 8 (ESP-IDF) e preliminarmente a Fase 9 (Zephyr).
+
+### Arquivos Criados ou Modificados
+
+- `tests/numerical/test_phase7_portability_numerical.c` (criado — 400.575 verificações: subnormais + FTZ experimental ARM64, fronteira de Jury 10..100 kHz / 60..1 Hz + rejeição `PIDR_ERR_UNSTABLE`, 200.000 amostras / 1.200 ciclos com AW/tracking intermitentes vs `double`, instâncias heterogêneas `N=0/5/32` com workspace compartilhado)
+- `tests/CMakeLists.txt` (registrado `test_phase7_portability_numerical` — total 23 testes CTest)
+- `docs/development/PORTABILITY_VALIDATION.md` (criado — auditoria completa da Fase 7 + planos detalhados das Fases 8 e 9)
+- `docs/development/{INTEGRATED_VALIDATION,ROADMAP,PROGRESS}.md` (atualizados)
+
+### Resultados Reais dos Testes e Verificações
+
+- **Warnings estritos C99 (`-Wconversion -Wsign-conversion -Wshadow -Wdouble-promotion -Wstrict-prototypes -Wcast-qual -Wundef`)**: **0 warnings** nos 7 arquivos `src/*.c`.
+- **Auditoria estática (`include/`, `src/`)**: **CLEAN** — zero símbolos proibidos de framework/alocação dinâmica.
+- **Matriz CTest (23/23 testes em todas as configurações)**:
+  - `-O0` (`build-debug`): **23/23** (0.73 s)
+  - `-O2`: **23/23** (4.22 s), `__TEXT = 10.640 B` (hot path `4.764 B`)
+  - `-O3` (`build-host`): **23/23** (0.26 s), `__TEXT = 12.568 B` (hot path `4.808 B`)
+  - `-Os`: **23/23** (4.20 s), `__TEXT = 10.092 B` (hot path `4.688 B`, -19,7% vs `-O3`)
+  - `-O3 -flto`: **23/23** (4.19 s)
+  - ASan + UBSan (`build-asan`): **23/23** (4.43 s)
+  - Numérica prolongada (`build-long`): **1/1** (0.21 s)
+- **Consumo CMake independente (`PIDR_BUILD_TESTS=OFF`, sem `.references/`)**: compilação e execução aprovadas em C99 (`app_c_pid`) e C++17 (`app_cpp_pidr`).
+- **Nenhum defeito no núcleo de produção foi encontrado** (`include/` e `src/` inalterados).
+
+### Limitações e Próximo Passo
+
+- Compiladores GNU GCC nativo, LLVM Clang avulso, `clang-tidy`, `cppcheck` e toolchains cruzados 32 bits não estão instalados no host atual (registrado em `PORTABILITY_VALIDATION.md`).
+- Aguardar aprovação da **Fase 7** e autorização explícita para iniciar a **Fase 8 — Integração ESP-IDF**.
+
+### Commit
+
+- Registrado no commit da Fase 7 (ver `git log -n 1`).

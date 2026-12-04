@@ -72,6 +72,9 @@ Executado via `test_phase6d_closed_loop.c` (suporta `--csv <arquivo>` para expor
 | **C: AW Int + Tracking Ext** | **`0.1112`** | **`0.1843`** | **`0.150 s`** | **`4.43`** | `16.77` | `0.0075` / `0.0076` | `0.0040` | `0.0018` | `0.0008` |
 | **D: Composição Original** *(lim. estático)* | `0.1336` | `0.2673` | `0.157 s` | `4.43` | `16.77` | `0.0075` / `0.0076` | `0.0040` | `0.0018` | `0.0008` |
 
+> [!NOTE]
+> **Esclarecimento metodológico (Fase 7)**: Na Planta 1 acima, a configuração **D** (`esp_pid + esp_pr + esp_anti_windup`) utilizou limite estático `[-3.0, +3.5]` (pois `esp_anti_windup` não suporta alteração dinâmica dos limites em tempo de execução sem reinicialização), enquanto **A/B/C** sofreram colapso dinâmico para `[-2.0, +2.2]` em `[0.50, 0.65] s`. Portanto, os indicadores `IAE`/`ISE` entre **C** e **D** nesse cenário **não** devem ser interpretados como comparação sob restrições idênticas; a equivalência estrita sob restrições idênticas é comprovada na Seção 3 (`test_phase6d_openloop_precision.c`) e na Fase 6B (`test_phase6b_aw_regression.c`).
+
 - **Planta 2 (2ª ordem ZOH analítica exata, $\omega_n = 120\text{ rad/s}, \zeta = 0{,}5$) + Atuador com Slew-Rate (80 u/s) + Quantização (0,01) + Tracking Opcional (25% omitido)**:
   - `A_NoAW`: `IAE = 0.7412`, `ISE = 3.2948`, `max|I| = 26.88`
   - `B_IntAW`: `IAE = 0.4808`, `ISE = 1.7377`, `max|I| = 10.13`

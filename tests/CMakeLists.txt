@@ -251,3 +251,14 @@ target_link_libraries(test_phase6d_closed_loop PRIVATE
     ${PIDR_MATH_LINK}
 )
 add_test(NAME test_phase6d_closed_loop COMMAND test_phase6d_closed_loop)
+
+# --- Phase 7 Portability, Subnormal/FTZ, Jury Boundary & 200k-Sample Tests ---
+
+add_executable(test_phase7_portability_numerical "${CMAKE_CURRENT_SOURCE_DIR}/numerical/test_phase7_portability_numerical.c")
+target_link_libraries(test_phase7_portability_numerical PRIVATE
+    embedded_pidr::embedded_pidr
+    pidr_ref_models
+    pidr_build_flags
+    ${PIDR_MATH_LINK}
+)
+add_test(NAME test_phase7_portability_numerical COMMAND test_phase7_portability_numerical)

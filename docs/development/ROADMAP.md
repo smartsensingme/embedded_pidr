@@ -148,14 +148,14 @@ Legenda de status:
 ---
 
 ## Fase 7 — Validação numérica, segurança de memória e desempenho genérico
-**Status Geral**: Pendente
+**Status Geral**: Validado (núcleo portátil C99 congelado e caracterizado; aguardando autorização para iniciar a Fase 8 — ESP-IDF)
 **Dependências**: Fase 6
 
-- [ ] Executar suíte completa de precisão numérica (10 kHz a 100 kHz; 60 Hz, 10 Hz, 1 Hz; diferentes $Q$; comparação ilustrativa vs biquad)
-- [ ] Executar testes prolongados, subnormais, múltiplas instâncias, 0..128 ressonadores
-- [ ] Executar toda a suíte sob AddressSanitizer e UndefinedBehaviorSanitizer
-- [ ] Avaliar consumo de memória, pilha e benchmarks genéricos em host (`-O2`, `-O3`, `-Os`, FMA)
-- [ ] Documentar faixa numérica suportada e limitações observadas
+- [V] Auditar portabilidade ISO C99 com warnings estritos (`-Wconversion -Wsign-conversion -Wshadow -Wdouble-promotion -Wstrict-prototypes -Wcast-qual -Wundef`: 0 warnings) e auditoria estática limpa
+- [V] Validar matriz de otimização (`-O0`, `-O2`, `-O3`, `-Os`, `-O3 -flto`) e sanitizers (ASan + UBSan) com 23/23 testes CTest aprovados
+- [V] Auditar instruções FMA, símbolos externos (`nm -u`), quadros de pilha ($O(1)$, máx. `160 B` em `pidr_update`) e tamanho de código (`.text` hot path: `4,69–4,81 KB`)
+- [V] Validar subnormais, modo experimental FTZ (ARM64), fronteira de Jury (`10..100 kHz / 60..1 Hz`) e ensaio prolongado de 200.000 amostras com AW/tracking intermitentes (`NRMSE = 1.07e-06`, zero deriva)
+- [V] Validar consumo CMake independente (C99 e C++17 sem `.references/`), benchmarks comparativos e planejamento detalhado das Fases 8 (ESP-IDF) e 9 (Zephyr) em `docs/development/PORTABILITY_VALIDATION.md`
 
 **Critério de aceitação**: Núcleo portátil 100% validado no ambiente genérico sem falhas de memória ou regressões numéricas não explicadas.
 
