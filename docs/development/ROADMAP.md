@@ -12,31 +12,32 @@ Legenda de status:
 ---
 
 ## Fase 0 — Preparação e análise dos componentes originais
-**Status Geral**: Validado (aguardando aprovação do usuário para avançar à Fase 1)
+**Status Geral**: Validado (revisão complementar concluída; aguardando autorização para iniciar a Fase 1)
 **Dependências**: Nenhuma
 
 - [V] Examinar ambiente de desenvolvimento e toolchains disponíveis
 - [V] Inicializar repositório Git local (`embedded_pidr`)
-- [V] Localizar e registrar commits exatos dos três repositórios de referência (`esp_pid`, `esp_pr`, `esp_anti_windup`) sem modificá-los
-- [V] Analisar integralmente os algoritmos, contratos, otimizações numéricas e divergências dos três projetos
-- [V] Criar os seis arquivos de memória persistente (`AGENTS.md`, `REQUIREMENTS.md`, `ARCHITECTURE.md`, `ROADMAP.md`, `DECISIONS.md`, `PROGRESS.md`)
-- [V] Elaborar arquitetura preliminar, ADRs iniciais e relatório da Fase 0
+- [V] Verificar HEAD local vs remoto dos três repositórios de referência e obter clones isolados atualizados em `.references/` sem modificar os repositórios originais
+- [V] Registrar hashes completos atualizados: `esp_pid` (`6f0e509`), `esp_pr` (`9203077`), `esp_anti_windup` (`ba7b730`)
+- [V] Analisar integralmente os algoritmos, contratos, realização incremental SOGI-Tustin (`esp_pr` `9203077`), otimizações numéricas e divergências
+- [V] Criar e revisar os seis arquivos de memória persistente (`AGENTS.md`, `REQUIREMENTS.md`, `ARCHITECTURE.md`, `ROADMAP.md`, `DECISIONS.md`, `PROGRESS.md`)
+- [V] Registrar decisões arquiteturais aprovadas (`ADR-002` a `ADR-006`, com `ADR-001` substituído por `ADR-006`)
 
-**Critério de aceitação**: Todos os três componentes originais foram examinados no código-fonte, commits registrados, divergências identificadas e os 6 documentos persistentes criados. Nenhum código de produção implementado ainda.
+**Critério de aceitação**: Todos os três componentes originais foram examinados nas versões atualizadas da branch `main`, hashes registrados, realização incremental SOGI-Tustin confirmada no `esp_pr` (`9203077`), ADRs aprovados e os 6 documentos persistentes atualizados. Nenhum código de produção implementado ainda.
 
 ---
 
 ## Fase 1 — Ambiente de testes e referências numéricas
-**Status Geral**: Pendente (aguardando aprovação da Fase 0)
-**Dependências**: Fase 0 + aprovação dos ADRs 001–003
+**Status Geral**: Pendente (aguardando autorização após revisão da Fase 0)
+**Dependências**: Fase 0 revisada e aprovada
 
 - [ ] Criar `CMakeLists.txt` inicial para build C99 convencional (host) e CTest
-- [ ] Preparar harness de testes de referência para compilar e executar `esp_pid`, `esp_pr` e `esp_anti_windup` no host sem modificar os repositórios originais
-- [ ] Gerar e registrar vetores de regressão reproduzíveis (PID, PR, composição PID+PR+AW)
+- [ ] Preparar harness de testes de referência compilando e executando `esp_pid` (`6f0e509`), `esp_pr` (`9203077`) e `esp_anti_windup` (`ba7b730`) no host a partir dos clones isolados (`.references/`), sem modificar os repositórios originais
+- [ ] Gerar e registrar vetores de regressão reproduzíveis cobrindo: ações P/I/D (com e sem saturação), PR incremental sem fase e com compensação de fase, fast-path de tracking zero, estabilidade de Jury pós-quantização e composição PID+PR+AW
 - [ ] Implementar modelo matemático de referência em precisão dupla (`double`) para SOGI-Tustin (com e sem compensação de fase) e PIDR unificado
-- [ ] Registrar resultados de referência e tolerâncias fundamentadas
+- [ ] Registrar resultados de referência, tolerâncias fundamentadas e critérios explícitos de distinção entre equivalência exata (P/I/D, regime não saturado, modo legado) e diferenças esperadas de anti-windup exponencial pós-amostra
 
-**Critério de aceitação**: Build CMake/CTest funcional no host; testes de referência reproduzíveis executados e aprovados (incluindo ASan/UBSan); vetores de regressão e referência `double` prontos para detectar regressões nas fases seguintes.
+**Critério de aceitação**: Build CMake/CTest funcional no host (com ASan/UBSan); testes originais e vetores de regressão executados e aprovados contra `esp_pid` (`6f0e509`), `esp_pr` (`9203077`) e `esp_anti_windup` (`ba7b730`); referência em `double` validada e pronta para detectar regressões nas fases seguintes.
 
 ---
 

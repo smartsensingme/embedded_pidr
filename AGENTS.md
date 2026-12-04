@@ -15,8 +15,8 @@ O `embedded_pidr` é uma biblioteca autônoma, portátil e otimizada em C99 puro
 O projeto unifica e evolui os três componentes de referência obrigatórios (que **nunca** devem ser modificados):
 
 - `esp_pid` (`6f0e5092a8a86089511c4040ce7396d34c43cef6`)
-- `esp_pr` (`107f4ce1235d4288ef7a1481a50dd1f30e7a081f`)
-- `esp_anti_windup` (`e972cff0d570b472e7a00ad893f3d85274dfae59`)
+- `esp_pr` (`9203077344b0701a07ee18d96d42019bb94763fe`) — referência histórica anterior: `107f4ce1235d4288ef7a1481a50dd1f30e7a081f`
+- `esp_anti_windup` (`ba7b730507b0d64069be29a1cc1d0da25bb3f2b8`) — referência histórica anterior: `e972cff0d570b472e7a00ad893f3d85274dfae59`
 
 ---
 
@@ -55,9 +55,10 @@ Toda integração com frameworks e posicionamento em memória (IRAM, CCM SRAM, I
 ### 3.2. Preservação da Precisão Numérica dos Ressonadores (Requisito Crítico)
 
 - **NUNCA** substituir o núcleo ressonante SOGI-Tustin por biquad convencional, Forma Direta I ou Forma Direta II.
-- Preservar a **representação numérica incremental SOGI-Tustin** (armazenando variações em torno de 1 para preservar precisão de mantissa em `float`), prewarping individual por ramo, estados escalonados, `fmaf()` no caminho crítico e compensação de fase opcional.
+- Preservar diretamente a **realização numérica incremental SOGI-Tustin** já existente em `esp_pr` (`9203077`): coeficientes `(k1, k2, ke, g, cp, cq, track_p, track_q)`, prewarping individual por ramo (`g = tan(pi * f / fs)`), estados escalonados `(p, q)` atualizados via `dp = fmaf(k1, p_prev, fmaf(k2, q_prev, ke * input))`, `p_new = p_prev + dp`, `q_new = fmaf(g, p_new + p_prev, q_prev)`, compensação de fase opcional (`u = fmaf(cp, p_new, cq * q_new)` com `cp = cos(phi)`, `cq = -sin(phi)`) e caminhos especializados sem/com fase e fast-path quando `correction == 0.0f`.
+- **NÃO** reinventar o algoritmo nem alterar a ordem das operações matemáticas sem justificativa formal.
 - Executar toda preparação de coeficientes e funções transcendentais (`tan`, `sin`, `cos`, `expm1`) exclusivamente em `double` fora do caminho periódico.
-- Executar a validação de estabilidade dos polos (condições estritas de Jury) **após** a quantização para `float`, usando a forma incremental para evitar cancelamento catastrófico.
+- Executar a validação estrita de estabilidade de Jury **após** a quantização para `float`, diretamente sobre `(k1, k2, g)`: `g*k2 - k1 > 0`, `-2*g*k2 > 0`, `4 + 2*k1 > 0`.
 - Executar o caminho crítico periódico em `float`, sem divisões desnecessárias, sem transcendentais e sem conversões implícitas para `double`.
 - **NUNCA** habilitar `-ffast-math` ou `-Ofast`, pois invalidam verificações de `NaN`/`Inf` e alteram garantias numéricas.
 - Qualquer mudança matemática ou na representação numérica exige: justificativa matemática, comparação com referência em `double` e com os componentes originais, testes de precisão/estabilidade/regressão, benchmark e novo ADR em `DECISIONS.md`.
