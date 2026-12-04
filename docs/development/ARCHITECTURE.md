@@ -1,6 +1,6 @@
 # Arquitetura do Projeto `embedded_pidr`
 
-> **Status do Documento**: Fase 0 (Revisada) — Análise completa das versões atualizadas dos três componentes de referência e arquitetura preliminar (*Planejado*). Nenhum código de produção do `embedded_pidr` foi implementado ainda.
+> **Status do Documento**: Fase 2 (**Implementado**: API pública `include/embedded_pidr.h`, contratos de memória/ciclo de vida `src/pidr_lifecycle.c` e diagnósticos `src/pidr_diagnostics.c`; **Planejado**: núcleos matemáticos PID, ressonante, unificação e anti-windup nas Fases 3–6).
 
 ---
 
@@ -117,27 +117,56 @@ No anti-windup centralizado pós-amostra ($\text{correction} = \alpha_{aw} \cdot
   - Sem fase: $p_j \leftarrow \operatorname{fmaf}(\text{track\_p}_j, \text{correction}, p_j)$ com $\text{track\_p}_j = w_{R,j}$.
   - Com fase: $p_j \leftarrow \operatorname{fmaf}(\text{track\_p}_j, \text{correction}, p_j)$ e $q_j \leftarrow \operatorname{fmaf}(\text{track\_q}_j, \text{correction}, q_j)$, com $\text{track\_p}_j = w_{R,j} c_{p,j}$ e $\text{track\_q}_j = w_{R,j} c_{q,j}$.
 
-### 3.2. Três Entidades Fundamentais de Memória
+### 3.2. Entidades Fundamentais de Memória (*Implementado na Fase 2*)
+
+A API pública está definida em `include/embedded_pidr.h` com separação estrita em três entidades:
 
 1. **`pidr_model_t` (Modelo Preparado — Imutável e Compartilhável)**:
-   - Parâmetros escalares pré-calculados (`kp`, `ki_ts`, `kd_inv_ts`, `d_alpha`, `output_min`, `output_max`, `aw_alpha`, `aw_weight_i`, modo de anti-windup, flags de caminho especializado, `phase_compensated`, `resonator_count`, `sample_rate_hz`, `timing_mode`).
-   - Ponteiro para buffer externo `pidr_resonator_coeff_t *coeffs` (`k1, k2, ke, g, cp, cq, track_p, track_q`, capacidade $\ge N$; `NULL` se $N = 0$).
+   - Armazena parâmetros escalares pré-calculados (`sample_rate_hz`, `dt_s`, `kp`, `ki`, `ki_dt`, `kd`, `kd_inv_dt`, `derivative_filter_tau_s`, `derivative_alpha`, `output_min`, `output_max`, `anti_windup_tracking_time_s`, `aw_alpha`, `aw_weight_i`, `maximum_dt_s`), modos, `exec_path`, flags e ponteiro emprestado `pidr_resonator_coeff_t *coeffs` (`NULL` quando $N = 0$).
+   - **Workspace de preparação**: **0 bytes** (`ADR-007` — validação em dois passos garante atomicidade sem buffer temporário).
 2. **`pidr_controller_t` (Instância do Controlador — Mutável e Independente)**:
-   - Ponteiro `const pidr_model_t *model`.
-   - Estados escalares PID (`integral`, `filtered_derivative`, `prev_error`, `prev_measurement`, `last_dt_valid`, `last_aw_alpha`, flags de ciclo de vida e identificador/estado de tracking externo).
-   - Ponteiro para buffer externo `pidr_resonator_state_t *res_states` (capacidade $\ge N$; `NULL` se $N = 0$).
-   - Diagnósticos escalares do último commit + ponteiro opcional `float *diag_res_outputs` fornecido pela aplicação.
-3. **`pidr_workspace_t` (Workspace — Scratchpad Transacional)**:
-   - Buffers temporários `pidr_resonator_state_t *candidate_states` e `float *candidate_outputs` (capacidade $\ge N$; não exigido quando $N = 0$).
+   - Contém `const pidr_model_t *model`, estados escalares PID, diagnósticos escalares (`pidr_diagnostics_t`), `sample_id` monotônico (`ADR-008`), flags de tracking/ciclo de vida, ponteiro `pidr_resonator_state_t *states` (`NULL` se $N = 0$), ponteiro **opcional** `float *diag_resonator_outputs` (`ADR-010`) e ponteiro opcional `pidr_workspace_t *workspace`.
+3. **`pidr_workspace_t` (Workspace de Execução — Scratchpad Transacional)**:
+   - Contém `pidr_resonator_state_t *candidate_states`, ponteiro opcional `float *candidate_outputs` (exigido somente se a instância habilitar `diag_resonator_outputs != NULL`) e `size_t capacity`.
+   - **Não exigido quando $N = 0$** (`NULL` é válido). Pode ser compartilhado entre múltiplas instâncias apenas sob acesso estritamente serializado (via `pidr_attach_workspace()`).
 
-### 3.3. Organização Planejada dos Arquivos e Posicionamento em Memória
+### 3.3. Contratos de Memória, Segurança e Aliasing (*Implementado na Fase 2*)
 
-| Camada | Arquivos | Região Alvo (quando relocação ativa) |
-|---|---|---|
-| API Pública | `include/embedded_pidr.h` | — |
-| Preparação / Ciclo de Vida | `src/pidr_prepare.c`, `src/pidr_lifecycle.c`, `src/pidr_diagnostics.c` | Flash (não relocados) |
-| Caminho Crítico RT | `src/pidr_update.c`, `src/pidr_pid_core.c`, `src/pidr_resonator_core.c`, `src/pidr_anti_windup.c` | IRAM (ESP-IDF) / ITCM (STM32H7) / CCM SRAM (STM32G474) / SRAM (genérico) |
-| Integração ESP-IDF | `CMakeLists.txt`, `Kconfig`, `idf_component.yml`, `esp_idf/linker.lf` | Externa ao núcleo |
-| Integração Zephyr | `zephyr/module.yml`, `zephyr/CMakeLists.txt`, `zephyr/Kconfig` | Externa ao núcleo |
+- **Propriedade e tempo de vida**: a aplicação aloca e possui todos os buffers (Flash/RAM/DTCM/CCM/estática/stack/heap externo). O modelo e `coeffs[]` devem permanecer imutáveis e vivos enquanto existirem instâncias associadas. `pidr_invalidate_controller()` e `pidr_invalidate_model()` marcam explicitamente o encerramento antes de reutilizar memória.
+- **Alinhamento**: garantido naturalmente por buffers tipados (`pidr_resonator_coeff_t[]`, `pidr_resonator_state_t[]`, `float[]`).
+- **Overflow e capacidades**: todas as multiplicações `capacity * sizeof(T)` são verificadas contra overflow de `size_t`; `capacity < N` retorna `PIDR_ERR_INSUFFICIENT_CAPACITY`.
+- **Aliasing em C99 estrito (`ADR-009`)**: comparações `==` entre `const void *` rejeitam aliasing exato de ponteiros-base; sobreposição parcial entre arrays distintos é pré-condição contratual da aplicação (evita UB de comparações relacionais em C99).
+- **Atomicidade**: falhas em `pidr_prepare()`, `pidr_init()`, `pidr_attach_workspace()`, `pidr_make_harmonics()` e `pidr_get_diagnostics()` preservam integralmente os objetos e buffers de destino.
 
-A arquitetura detalhada da API e das estruturas será fechada e validada na **Fase 2**.
+### 3.4. Consumo de Memória Medido (Host 64 bits) e Estimado (MCU 32 bits)
+
+Medições exatas via `sizeof()` no host macOS arm64 (ponteiros e `size_t` de 8 bytes):
+- `sizeof(pidr_model_t) = 112 B` *(estimativa 32 bits: ~96 B)*
+- `sizeof(pidr_controller_t) = 128 B` *(estimativa 32 bits: ~104 B)*
+- `sizeof(pidr_workspace_t) = 24 B` *(estimativa 32 bits: 12 B)*
+- `sizeof(pidr_diagnostics_t) = 48 B` *(32 bits: 48 B)*
+- `sizeof(pidr_resonator_coeff_t) = 32 B` *(32 bits: 32 B)*
+- `sizeof(pidr_resonator_state_t) = 8 B` *(32 bits: 8 B)*
+- **Custo marginal por ressonador**: $+32\text{ B}$ no modelo, $+8\text{ B}$ na instância ($+12\text{ B}$ com diagnósticos individuais), $+8\text{ B}$ no workspace ($+12\text{ B}$ com diagnósticos individuais), **$0\text{ B}$** de workspace de preparação.
+
+| $N$ | Modelo (64b) | Instância s/ Diag (64b) | Instância c/ Diag (64b) | Workspace s/ Diag (64b) | Workspace c/ Diag (64b) |
+|---:|---:|---:|---:|---:|---:|
+| 0 | 112 B | 128 B | 128 B | 0 B | 0 B |
+| 1 | 144 B | 136 B | 140 B | 32 B | 36 B |
+| 3 | 208 B | 152 B | 164 B | 48 B | 60 B |
+| 5 | 272 B | 168 B | 188 B | 64 B | 84 B |
+| 16 | 624 B | 256 B | 320 B | 152 B | 216 B |
+| 32 | 1136 B | 384 B | 512 B | 280 B | 408 B |
+| 64 | 2160 B | 640 B | 896 B | 536 B | 792 B |
+
+Referências originais no mesmo host 64 bits: `esp_pid_t = 84 B`, `esp_pr_model_t = 552 B` (fixo para 16), `esp_pr_t = 232 B` (fixo para 16). Para $N \le 5$, `embedded_pidr` consome **51% a 74% menos RAM de modelo** que `esp_pr_model_t`.
+
+### 3.5. Organização dos Arquivos e Posicionamento Futuro em Memória
+
+| Camada | Arquivos | Status | Região Alvo (quando relocação ativa) |
+|---|---|---|---|
+| API Pública | `include/embedded_pidr.h` | **Implementado** | — |
+| Contratos Internos | `src/pidr_internal.h` | **Implementado** | — |
+| Preparação / Ciclo de Vida | `src/pidr_lifecycle.c`, `src/pidr_diagnostics.c`, `src/pidr_prepare.c` | **Parcial (Fase 2)** | Flash (não relocados) |
+| Caminho Crítico RT | `src/pidr_update.c`, `src/pidr_pid_core.c`, `src/pidr_resonator_core.c`, `src/pidr_anti_windup.c` | *Planejado (Fases 3–6)* | IRAM (ESP-IDF) / ITCM (STM32H7) / CCM SRAM (STM32G474) / SRAM |
+| Integração ESP-IDF / Zephyr | `esp_idf/linker.lf`, `Kconfig`, `zephyr/*` | *Planejado (Fases 8–9)* | Externa ao núcleo |

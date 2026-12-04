@@ -187,3 +187,42 @@
 ### Commit
 
 - Registrado no commit da Fase 1 (ver `git log -n 1`).
+
+---
+
+## Sessão 4 — 2026-12-04 (Fase 2 — Arquitetura, API e gerenciamento de memória)
+
+- **Fase atual**: Fase 2 — Arquitetura, API e gerenciamento de memória (**Validada**)
+- **Objetivo da sessão**: Definir a API pública definitiva (`include/embedded_pidr.h`), contratos internos (`src/pidr_internal.h`), ciclo de vida, validações de memória/capacidade/aliasing/overflow, diagnósticos opcionais (`src/pidr_lifecycle.c`, `src/pidr_diagnostics.c`), target CMake `embedded_pidr::embedded_pidr`, revisão de tolerâncias numéricas e metodologia de regime permanente, além de testes unitários e compatibilidade C++ em Debug, Release e ASan/UBSan.
+
+### Arquivos Criados ou Modificados
+
+- `include/embedded_pidr.h` (criado — API pública C99/C++, zero dependências de framework, zero limites globais)
+- `src/pidr_internal.h` (criado — helpers portáteis C99 de overflow `size_t` e aliasing `==`)
+- `src/pidr_lifecycle.c` (criado — `pidr_prepare` dois passos, `pidr_validate_model`, `pidr_invalidate_model`, `pidr_init`, `pidr_attach_workspace`, `pidr_reset`, `pidr_invalidate_controller`, `pidr_make_harmonics`, `pidr_get_sample_id` e stubs `PIDR_ERR_UNSUPPORTED` para Fases 3–6)
+- `src/pidr_diagnostics.c` (criado — `pidr_get_diagnostics` com suporte opcional a contribuições individuais)
+- `CMakeLists.txt` e `tests/CMakeLists.txt` (atualizados — target `embedded_pidr::embedded_pidr` e suporte C++ para `test_cpp_compat`)
+- `tests/unit/test_phase2_memory_lifecycle.c` (criado — 70 verificações ativas em Debug e Release + tabela real de `sizeof()`)
+- `tests/unit/test_cpp_compat.cpp` (criado — validação de compilação/linkagem C++)
+- `docs/development/NUMERICAL_VALIDATION.md` (adicionadas Seções 5 e 6: validação matemática vs regressão numérica e análise de $\tau = Q/(\pi f_r)$ nos testes extremos)
+- `docs/development/REQUIREMENTS.md` (adicionado `REQ-NUM-07`)
+- `docs/development/DECISIONS.md` (adicionados `ADR-007` a `ADR-010`)
+- `docs/development/ARCHITECTURE.md` (atualizado com arquitetura definitiva da Fase 2, contratos de memória e tabela de consumo)
+- `docs/development/ROADMAP.md` (Fase 2 marcada como **Validada**)
+- `docs/development/PROGRESS.md` (registrada Sessão 4)
+
+### Resultados Reais dos Testes
+
+- **Release (`build-host`, AppleClang 21.0.0, `-std=c99 -Wall -Wextra -Wpedantic`)**: **Aprovado** — 9/9 testes CTest aprovados em 2.04 s (7 da Fase 1 + `test_phase2_memory_lifecycle` com 70 checks + `test_cpp_compat`), zero warnings.
+- **Debug (`build-debug`)**: **Aprovado** — 9/9 testes CTest aprovados em 1.87 s.
+- **AddressSanitizer + UndefinedBehaviorSanitizer (`build-asan`)**: **Aprovado** — 9/9 testes CTest aprovados em 3.61 s, zero erros de memória ou UB.
+
+### Limitações e Pendências
+
+- `pidr_update()`, `pidr_update_variable_dt()`, `pidr_apply_tracking()` e `pidr_apply_tracking_for_sample()` retornam `PIDR_ERR_UNSUPPORTED` nesta fase (implementação pertence às Fases 3–6).
+- Sobreposição parcial arbitrária de arrays distintos não pode ser verificada portavelmente em C99 estrito sem UB (`ADR-009`), permanecendo pré-condição contratual da aplicação.
+- Aguardar autorização do responsável para iniciar a **Fase 3 — Núcleo PID portátil**.
+
+### Commit
+
+- Registrado no commit da Fase 2 (ver `git log -n 1`).

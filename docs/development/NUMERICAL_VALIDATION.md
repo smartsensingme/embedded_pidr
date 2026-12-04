@@ -69,3 +69,40 @@ Ambiente: macOS arm64, AppleClang 21.0.0, `-std=c99 -O3` (sem `-ffast-math`). Du
    - Embora os coeficientes incrementais preservem 24 bits de mantissa, a soma `p_new = p_prev + dp` e `q_new = fmaf(g, p_new + p_prev, q_prev)` continua limitada à mantissa de 24 bits dos estados (`~6e-6` RMS em 2,5 milhões de amostras a $f_s/f_0 = 10^5$).
 4. **Regime DC com ganhos ressonantes muito elevados**:
    - Confirmado pelo teste upstream `ref_upstream_esp_pr` (`0 Hz: relative RMS error 0.001675`), onde ganhos $K_r = 60{,}000$ amplificam pequeno vazamento DC residual de arredondamento `float` (~0.17% da resposta proporcional DC).
+
+---
+
+## 5. Revisão de Tolerâncias: Validação Matemática vs Regressão Numérica (Fase 2)
+
+A partir da Fase 2, os testes distinguem formalmente duas categorias independentes de critério:
+
+### 5.1. Validação Matemática (`float` vs modelos `double` independentes)
+- **Objetivo**: Avaliar a proximidade entre a execução em precisão simples e os modelos matemáticos independentes (Ref B, Ref C, resposta analítica em frequência).
+- **Critério**: Tolerâncias dependentes do regime numérico ($f_s/f_0$, $Q$, $K_r$, duração). Os valores da Seção 2 permanecem válidos para esta categoria.
+
+### 5.2. Regressão Numérica (`embedded_pidr` vs `esp_pr` `9203077` / `esp_pid` `6f0e509`)
+- **Objetivo**: Garantir que o `embedded_pidr` não introduza **nenhuma degradação numérica** frente às implementações de referência quando configurado de forma equivalente.
+- **Critério (substancialmente mais rigoroso)**:
+  - **Coeficientes preparados (`k1, k2, ke, g, cp, cq, track_p, track_q`)**: equivalência **bit a bit (0 ULP)** no mesmo compilador/arquitetura, ou $\le 1\text{ ULP}$ entre compiladores distintos.
+  - **Modo PR equivalente (`embedded_pidr` vs `esp_pr` `9203077`)**: equivalência **bit a bit (0 ULP)** quando compilado com as mesmas flags e FMA; ou margem estrita baseada no erro real medido da Ref A ($\le 2\times$ o erro observado de `esp_pr`, ex.: $\le 2\times 10^{-6}$ RMS para $10\text{–}50\text{ kHz}/60\text{ Hz}$ e $\le 1\times 10^{-5}$ RMS para $100\text{ kHz}/60\text{ Hz}$), nunca tolerando degradação oculta dentro de folgas genéricas de validação matemática.
+  - **Modo PID não saturado (`embedded_pidr` vs `esp_pid` `6f0e509`)**: equivalência $\le 4\text{ ULP}$ (ou $\le 1\times 10^{-6}$ relativo) em saídas e estados.
+
+---
+
+## 6. Análise Metodológica dos Testes Extremos de Regime Permanente
+
+Na Seção 3, os casos extremos a $f_s = 100\text{ kHz}$ e $f_0 = 1\text{ Hz}$ com $Q = 5000$ ($f_c = 10^{-4}\text{ Hz}$) e $Q = 50000$ ($f_c = 10^{-5}\text{ Hz}$) executaram 2.500.000 amostras, equivalentes a apenas **25 segundos** de tempo simulado.
+
+Como a constante de tempo da envoltória de um ressonador amortecido é:
+
+$$\tau = \frac{1}{2\pi f_c} = \frac{Q}{\pi f_r}$$
+
+para $f_r = 1\text{ Hz}$ e $Q = 5000$, tem-se $\tau \approx 1591{,}55\text{ s}$ (e para $Q = 50000$, $\tau \approx 15915{,}5\text{ s}$). Portanto, 25 s correspondem a apenas $0{,}0157\tau$: **a simulação a partir de estados nulos permanece integralmente em regime transitório**, e as medições de `gainErr%` e `phErr_d` nesses dois casos **não devem ser classificadas como medições de regime permanente**.
+
+### Metodologia Corrigida para Fases Posteriores (Fases 4 e 7)
+
+Em vez de exigir centenas de milhões de amostras para casos de $Q$ extremo, a validação de regime estacionário adotará:
+1. **Avaliação direta da resposta em frequência discreta dos coeficientes quantizados em `float`**: calcular $H_{\text{float}}(e^{j\omega T_s})$ diretamente a partir da matriz incremental quantizada $(k_1, k_2, k_e, g, c_p, c_q)$ em aritmética de precisão dupla/elevada — custo $O(1)$, exato para qualquer $Q$.
+2. **Inicialização dos estados em regime permanente**: inicializar $(p[0], q[0])$ no estado estacionário fasorial analítico para a frequência de excitação e simular alguns ciclos para medir deriva/erro estacionário em `float`.
+3. **Separação explícita entre testes transitórios e estacionários**: somente classificar como "regime permanente" ensaios cuja acomodação efetiva satisfaça $t_{\text{settle}} \ge 8\tau$ (ou com inicialização estacionária).
+4. **Referência opcional de precisão arbitrária (melhoria futura)**: utilizar script Python auxiliar com `mpmath` (ex.: 50–100 dígitos decimais) exclusivamente no ambiente de validação para arbitrar divergências entre Ref B (`double` incremental) e Ref C (`double` Direct-Form I) em regimes extremos ($f_s/f_0 \ge 10^5$), sem qualquer dependência no núcleo C99.

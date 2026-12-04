@@ -101,3 +101,18 @@ if(PIDR_BUILD_LONG_TESTS)
     target_compile_definitions(test_numerical_precision PRIVATE PIDR_LONG_TESTS=1)
 endif()
 add_test(NAME test_numerical_precision COMMAND test_numerical_precision)
+
+# --- Phase 2 Unit Tests (Memory Contracts, Lifecycle, C++ Compatibility) ---
+
+add_executable(test_phase2_memory_lifecycle "${CMAKE_CURRENT_SOURCE_DIR}/unit/test_phase2_memory_lifecycle.c")
+target_link_libraries(test_phase2_memory_lifecycle PRIVATE
+    embedded_pidr::embedded_pidr
+    ref_esp_pid
+    ref_esp_pr
+    pidr_build_flags
+)
+add_test(NAME test_phase2_memory_lifecycle COMMAND test_phase2_memory_lifecycle)
+
+add_executable(test_cpp_compat "${CMAKE_CURRENT_SOURCE_DIR}/unit/test_cpp_compat.cpp")
+target_link_libraries(test_cpp_compat PRIVATE embedded_pidr::embedded_pidr pidr_build_flags)
+add_test(NAME test_cpp_compat COMMAND test_cpp_compat)

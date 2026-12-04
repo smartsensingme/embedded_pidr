@@ -110,3 +110,58 @@ Este arquivo mantém um histórico cumulativo e imutável das decisões arquitet
   - Qualquer alteração futura na ordem das operações matemáticas do núcleo ressonante exigirá justificativa formal, testes de precisão/regressão, benchmark e novo ADR.
 - **Limitações**: Continua sujeito à resolução finita de 24 bits dos estados `(p, q)` em `float` para razões extremas $f_s / f_i$.
 - **Condições para Revisão**: Somente se testes numéricos ou benchmarks em alvo demonstrarem necessidade formal de revisão com justificativa matemática e aprovação explícita.
+
+---
+
+## ADR-007: Preparação em Dois Passos com Zero Bytes de Workspace de Preparação
+
+- **Data**: 2026-12-04
+- **Status**: **Aprovada / Implementada (Fase 2)**
+- **Contexto**: A especificação exige garantia transacional em `pidr_prepare()` (em caso de erro, `*model` e o buffer `coeffs[]` não podem ser parcialmente alterados), proibindo alocação dinâmica, VLAs e limites globais fixos.
+- **Problema**: Como garantir atomicidade de `coeffs[]` sem obrigar a aplicação a alocar um segundo buffer permanente de coeficientes apenas para preparação?
+- **Alternativas Consideradas**:
+  1. Exigir um `pidr_prepare_workspace_t` com um buffer extra `scratch_coeffs[N]` (custo de $+32N$ bytes na pilha ou RAM da aplicação).
+  2. **Preparação em dois passos (two-pass)**: Passo 1 valida integralmente toda a configuração escalar e todos os $N$ ressonadores (incluindo Nyquist, representabilidade e estabilidade de Jury pós-quantização na Fase 4) sem escrever nenhum byte em `*model` nem em `coeffs[]`; somente se todos os $N$ ramos passarem, o Passo 2 grava os coeficientes e comita `*model`.
+- **Decisão Adotada**: Adotar a **Alternativa 2** (preparação em dois passos, **0 bytes** de workspace de preparação).
+- **Justificativa**: Elimina completamente a necessidade de workspace de preparação, simplifica a API para o usuário e garante atomicidade 100% em falhas sem VLAs, `malloc` ou limite global. O custo extra de CPU ocorre exclusivamente na inicialização (fora do caminho crítico de tempo real).
+- **Consequências**: `pidr_prepare()` executa dois laços lineares $O(N)$ em contexto de inicialização (Flash). O mesmo padrão é aplicado a `pidr_make_harmonics()`.
+- **Limitações**: Nenhum impacto no caminho periódico.
+
+---
+
+## ADR-008: API Dual de Tracking Externo (Simples + Verificada por `sample_id`)
+
+- **Data**: 2026-12-04
+- **Status**: **Aprovada / Implementada na API (Fase 2; lógica RT na Fase 6)**
+- **Contexto**: Conforme `ADR-003` e revisão da Fase 2 (Seção 12), uma função que recebe apenas `(&controller, actual_output)` impede chamadas duplicadas na mesma amostra, mas não consegue distinguir um valor atrasado proveniente de uma amostra anterior caso o usuário já tenha chamado `pidr_update()` novamente.
+- **Problema**: Manter a API simples para casos comuns e, simultaneamente, permitir detecção rigorosa de chamadas atrasadas ou fora de ordem.
+- **Decisão Adotada**: Disponibilizar:
+  1. `pidr_apply_tracking(&controller, actual_output)`: aplica o residual $\Delta u_{ext} = u_{actual} - u_{sat}$ exclusivamente à última amostra válida (antes do próximo `update`), rejeitando segunda chamada com `PIDR_ERR_INVALID_STATE`.
+  2. `pidr_get_sample_id(&controller)` + `pidr_apply_tracking_for_sample(&controller, sample_id, actual_output)`: verifica `sample_id == controller->sample_id`, rejeitando chamadas atrasadas ou fora de ordem com `PIDR_ERR_INVALID_STATE` sem mutar o estado.
+- **Justificativa**: Custo no caminho crítico reduzido a um único incremento inteiro (`++controller->sample_id`, pulando 0 em wrap-around se necessário), sem penalizar quem não utiliza tracking externo.
+- **Consequências**: Aplicações simples chamam apenas `pidr_apply_tracking()`; aplicações assíncronas ou com pipeline de atuador podem validar a amostra exata com `pidr_apply_tracking_for_sample()`.
+
+---
+
+## ADR-009: Contrato Portátil C99 para Validação de Aliasing e Sobreposição de Buffers
+
+- **Data**: 2026-12-04
+- **Status**: **Aprovada / Implementada (Fase 2)**
+- **Contexto**: Em ISO C99 (§6.5.8), comparações relacionais (`<`, `<=`, `>`, `>=`) entre ponteiros para objetos independentes constituem **comportamento indefinido (UB)**, enquanto igualdade (`==`, `!=`) entre `const void *` é totalmente bem-definida.
+- **Problema**: Validar restrições de sobreposição de buffers sem introduzir UB nem dependências de arquitetura (`uintptr_t` não garante linearidade de endereçamento em C99 estrito).
+- **Decisão Adotada**:
+  - Validar portavelmente em tempo de execução: ponteiros nulos, overflow de `count * sizeof(T)` em `size_t`, capacidades insuficientes e **aliasing exato de ponteiros-base** via `==` (`states == candidate_states`, `diag == candidate_outputs`, `coeffs == states`, etc.).
+  - Documentar explicitamente como **pré-condição contratual da aplicação** que buffers distintos fornecidos pela aplicação não possuam sobreposição parcial de regiões de memória (condição adicionalmente verificada por AddressSanitizer nos testes).
+- **Justificativa**: 100% conforme ISO C99 estrito e livre de UB sob UBSan/ASan.
+
+---
+
+## ADR-010: Diagnósticos Individuais Opcionais e Especialização por Enumeração Estática
+
+- **Data**: 2026-12-04
+- **Status**: **Aprovada / Implementada (Fase 2)**
+- **Contexto**: Em microcontroladores com RAM restrita (ex.: DTCM/CCM), manter `float diag_resonator_outputs[N]` e `float candidate_outputs[N]` permanentemente custa $8N$ bytes extras mesmo quando a aplicação só precisa dos diagnósticos escalares.
+- **Decisão Adotada**:
+  1. Tornar `diag_resonator_outputs` (em `pidr_instance_storage_t`) e `candidate_outputs` (em `pidr_workspace_t`) **opcionais** mesmo quando $N > 0$: passar `NULL` economiza $4N$ bytes por instância e $4N$ bytes no workspace. Os diagnósticos escalares (`pidr_diagnostics_t`, 48 B) permanecem sempre consistentes e disponíveis (incluindo os campos necessários ao tracking externo).
+  2. Selecionar uma enumeração `pidr_exec_path_t` (`NONE`, `P`, `PI`, `PID`, `PR_NO_PHASE`, `PR_PHASE`, `PIDR_NO_PHASE`, `PIDR_PHASE`) uma única vez em `pidr_prepare()`, usando `switch` direto sobre funções `static inline` / unidades de compilação dedicadas (sem ponteiros de função indiretos no caminho crítico e sem duplicação de algoritmos).
+- **Justificativa**: Reduz consumo de RAM sem sacrificar consistência de snapshots e oferece despacho previsível e amigável ao inlining do compilador.

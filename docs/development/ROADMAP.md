@@ -43,16 +43,17 @@ Legenda de status:
 ---
 
 ## Fase 2 — Arquitetura, API e gerenciamento de memória
-**Status Geral**: Pendente
+**Status Geral**: Validado (aguardando autorização para iniciar a Fase 3)
 **Dependências**: Fase 1
 
-- [ ] Projetar estruturas definitivas `pidr_model_t`, `pidr_controller_t`, `pidr_workspace_t`, descritores de buffers e diagnósticos
-- [ ] Definir `include/embedded_pidr.h` (prefixo `pidr_`, `pidr_err_t`, compatibilidade C++, zero limites globais, zero dependências de framework)
-- [ ] Definir contratos internos (`src/pidr_internal.h`), garantias transacionais e estratégia de especialização
-- [ ] Implementar validações de buffers (ponteiros, capacidades, sobreposição, overflow de tamanhos) e ciclo de vida básico (`pidr_init`, `pidr_reset`)
-- [ ] Criar testes unitários de contratos de memória e ciclo de vida
+- [V] Projetar estruturas definitivas `pidr_model_t`, `pidr_controller_t`, `pidr_workspace_t`, descritores de buffers e diagnósticos opcionais
+- [V] Definir `include/embedded_pidr.h` (prefixo `pidr_`, `pidr_err_t`, compatibilidade C++, zero limites globais, zero dependências de framework, API dual de tracking com `sample_id`)
+- [V] Definir contratos internos (`src/pidr_internal.h`), preparação em dois passos (0 B workspace de preparação), validação portátil C99 de aliasing/overflow e estratégia de especialização (`pidr_exec_path_t`)
+- [V] Implementar ciclo de vida e diagnósticos (`src/pidr_lifecycle.c`, `src/pidr_diagnostics.c`) e target CMake `embedded_pidr::embedded_pidr`
+- [V] Revisar tolerâncias (validação matemática vs regressão numérica) e metodologia de testes extremos de regime permanente em `NUMERICAL_VALIDATION.md`
+- [V] Validar com testes unitários (`test_phase2_memory_lifecycle`, 70 verificações), compatibilidade C++ (`test_cpp_compat`) e suíte completa da Fase 1 em Debug, Release e ASan+UBSan
 
-**Critério de aceitação**: API pública compilável em C99 e C++; contratos de memória, capacidade zero/exata/insuficiente e atomicidade verificados por testes automatizados.
+**Critério de aceitação**: API pública compilável em C99 e C++; contratos de memória, capacidade zero/exata/insuficiente, >16 ressonadores, overflow, aliasing, atomicidade e consumo de memória verificados por testes automatizados (ativos em Debug e Release) sob ASan/UBSan. Nenhum núcleo matemático completo implementado ainda.
 
 ---
 

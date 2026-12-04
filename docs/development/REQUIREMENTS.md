@@ -44,6 +44,7 @@ Classificação:
 | REQ-NUM-04 | OBR | Preservar caminhos especializados determinados na preparação para ressonadores **sem** compensação de fase ($u_i = p_i$, tracking apenas em $p_i$) e **com** compensação de fase ($\phi_i$, $c_p = \cos\phi_i$, $c_q = -\sin\phi_i$, $u_i = \operatorname{fmaf}(c_p, p_i, c_q q_i)$, tracking ortogonal `track_p`, `track_q`), além de `phase_lead_rad` opcional em `pidr_make_harmonics()`. | Testes unitários, de resposta em frequência (amplitude e fase) e regressão contra `esp_pr` (`9203077`). |
 | REQ-NUM-05 | OBR | Verificar estabilidade estrita de Jury **após** quantização dos coeficientes para `float`, diretamente sobre `(k1, k2, g)` em `double`: $g k_2 - k_1 > 0$, $-2 g k_2 > 0$, $4 + 2 k_1 > 0$. | Testes unitários com polos marginais/extremos e verificação numérica. |
 | REQ-NUM-06 | OBR | Não utilizar `-ffast-math` ou `-Ofast` nos alvos da biblioteca; manter verificações válidas de `isfinite()` / `NaN` / `Inf`. | Revisão de CMakeLists + testes de falha numérica (`NaN`, `Inf`, overflow). |
+| REQ-NUM-07 | OBR | Distinguir explicitamente critérios de **validação matemática** (vs modelos `double` independentes) e **regressão numérica** (vs `esp_pr` `9203077` / `esp_pid` `6f0e509`, exigindo equivalência bit a bit ou limites estritos em ULP/erro medido real), conforme `NUMERICAL_VALIDATION.md`. | Suítes de regressão e validação numérica nas Fases 3–7. |
 
 ---
 
