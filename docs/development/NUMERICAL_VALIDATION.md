@@ -153,3 +153,23 @@ Executada via `test_phase6b_anti_windup` e `test_phase6b_aw_regression` (20.527 
 | PIDR vs composição `1:3` (`EXPLICIT`), sem fase | 1.370 | `I: 1.73e-06`, `R: 5.72e-06` | `4.29e-06` | vs `ref_pidr_double_t`: `6.92e-06` |
 | PIDR vs composição `1:3` (`EXPLICIT`), com fase | 1.316 | `I: 1.43e-06`, `R: 1.53e-05` | `7.15e-06` | vs `ref_pidr_double_t`: `7.24e-06` |
 | Identidade de distribuição em `float` ($N=3$, 2 décadas $K_r$) | 178 | $\max\|(\Delta I + \sum \Delta u_{R,j}) - \delta\| = 8{,}494\times 10^{-6}$ | rel `3.891e-04` | Limitado pelo piso de arredondamento ULP dos estados em `float` |
+
+
+---
+
+## 8. Validação Numérica da Fase 6C — Tracking Externo (2026-12-04)
+
+Executada via `test_phase6c_external_tracking` (384 verificações) e `test_phase6c_tracking_regression` em Release, Debug e ASan+UBSan:
+
+| Cenário | Passos Dupla Sat. | 2-Etapas vs 1-Etapa (`I` / `R`) | 2-Etapas vs `double` (`I` / `R`) |
+|---|---:|---|---|
+| `PID_fixed` | 313 | `3.58e-07` / `0.00e+00` | `9.69e-07` / `0.00e+00` |
+| `PR_no_phase` | 1.041 | `0.00e+00` / `4.01e-05` | `0.00e+00` / `4.99e-05` |
+| `PR_phase` | 1.004 | `0.00e+00` / `7.25e-05` | `0.00e+00` / `6.96e-05` |
+| `PIDR_no_ph` | 1.083 | `2.57e-05` / `9.92e-05` | `2.72e-05` / `9.69e-05` |
+| `PIDR_phase` | 1.057 | `5.72e-05` / `2.44e-04` | `5.49e-05` / `2.29e-04` |
+
+- **Regressão vs `esp_pr` (`9203077`, `esp_pr_apply_tracking`)**: sem fase `max_state = 3.81e-06`, `max_out = 5.72e-06`; com fase `max_state = 4.77e-06`, `max_out = 7.63e-06`.
+- **Simulações preliminares em malha fechada (saturação interna $\pm 10$, atuador externo dinâmico $\pm 3{,}2 / \pm 2{,}2$, saturação prolongada e reversão de referência)**:
+  - Planta 1ª ordem: sem tracking (`ISE = 1.0562`, `max|I| = 11.38`) vs com tracking (`ISE = 0.7941`, `max|I| = 4.92`, **-25% ISE, -57% `max|I`**).
+  - Planta 2ª ordem: sem tracking (`ISE = 1.1012`, `max|I| = 11.53`) vs com tracking (`ISE = 0.9781`, `max|I| = 5.11`, **-11% ISE, -56% `max|I`**).

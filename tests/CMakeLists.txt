@@ -204,3 +204,22 @@ target_link_libraries(test_phase6b_aw_regression PRIVATE
     pidr_build_flags
 )
 add_test(NAME test_phase6b_aw_regression COMMAND test_phase6b_aw_regression)
+
+# --- Phase 6C External Tracking Unit, Regression & Closed-Loop Tests ---
+
+add_executable(test_phase6c_external_tracking "${CMAKE_CURRENT_SOURCE_DIR}/unit/test_phase6c_external_tracking.c")
+target_link_libraries(test_phase6c_external_tracking PRIVATE
+    embedded_pidr::embedded_pidr
+    pidr_build_flags
+    ${PIDR_MATH_LINK}
+)
+add_test(NAME test_phase6c_external_tracking COMMAND test_phase6c_external_tracking)
+
+add_executable(test_phase6c_tracking_regression "${CMAKE_CURRENT_SOURCE_DIR}/regression/test_phase6c_tracking_regression.c")
+target_link_libraries(test_phase6c_tracking_regression PRIVATE
+    embedded_pidr::embedded_pidr
+    ref_esp_pr
+    pidr_ref_models
+    pidr_build_flags
+)
+add_test(NAME test_phase6c_tracking_regression COMMAND test_phase6c_tracking_regression)

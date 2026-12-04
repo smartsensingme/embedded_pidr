@@ -428,3 +428,42 @@
 ### Commit
 
 - Registrado no commit da Fase 6B (ver `git log -n 1`).
+
+
+---
+
+## Sessão 10 — 2026-12-04 (Fase 6C — Implementação do tracking externo)
+
+- **Fase atual**: Fase 6C — Implementação do tracking externo (**Validada**)
+- **Objetivo da sessão**: Implementar integralmente `pidr_apply_tracking()` e `pidr_apply_tracking_for_sample()` em `src/pidr_anti_windup.c` compartilhando um único núcleo transacional `apply_tracking_common()` sobre o residual $\Delta u_{ext} = u_{actual} - u_{sat}$, reutilizando `pidr_aw_step_alpha()`, `pidr_aw_apply_integral()` e `pidr_aw_apply_resonators()`, com cálculo sob demanda de $\alpha_{aw}$ em intervalo variável não saturado, restrição `ADR-017` no modo `PIDR_AW_EULER_LEGACY`, retry após falha, fast-path $O(1)$ para `correction == 0.0f`, testes unitários, regressão de equivalência 2-etapas vs 1-etapa e `esp_pr`, simulações preliminares em malha fechada (1ª e 2ª ordem) e benchmarks no host.
+
+### Arquivos Criados ou Modificados
+
+- `src/pidr_anti_windup.c` (implementados `apply_tracking_common()`, `pidr_apply_tracking()`, `pidr_apply_tracking_for_sample()`)
+- `src/pidr_update.c` (removidos stubs `PIDR_ERR_UNSUPPORTED` de `pidr_apply_tracking*`)
+- `tests/CMakeLists.txt` (registrados `test_phase6c_external_tracking` e `test_phase6c_tracking_regression`)
+- `tests/unit/test_phase6c_external_tracking.c` (criado — 384 verificações cobrindo todas as configurações, resíduos, ciclo de vida, wrap-around `uint32_t`, falhas/overflow em I e ressonadores `0, N/2, N-1`, retry, casos especiais, `ADR-015/016/017`)
+- `tests/regression/test_phase6c_tracking_regression.c` (criado — equivalência 2-etapas vs 1-etapa em `float` e `double`, regressão vs `esp_pr_apply_tracking`, simulações preliminares em malha fechada de 1ª e 2ª ordem com atuador dinâmico)
+- `benchmarks/generic/bench_pidr_host.c` (adicionada seção Phase 6C External Tracking Incremental Cost)
+- `docs/development/{DECISIONS,ANTI_WINDUP_DESIGN,ARCHITECTURE,ROADMAP,NUMERICAL_VALIDATION,PROGRESS}.md` (atualizados; `ADR-015` e `ADR-017` marcados como Aprovados e Implementados)
+
+### Resultados Reais dos Testes e Verificações
+
+- **Release (`build-host`, AppleClang 21.0.0, `-std=c99 -Wall -Wextra -Wpedantic`)**: **Aprovado** — 19/19 testes CTest aprovados em 0.32 s, zero warnings.
+- **Debug (`build-debug`)**: **Aprovado** — 19/19 testes CTest aprovados em 2.60 s.
+- **ASan + UBSan (`build-asan`)**: **Aprovado** — 19/19 testes CTest aprovados em 4.99 s, zero erros de memória ou UB.
+- **Suíte numérica prolongada (`build-long`, `PIDR_BUILD_LONG_TESTS=ON`)**: **Aprovado** — `test_numerical_precision` aprovado em 0.23 s.
+- **Auditoria estática (`include/`, `src/`)**: **Aprovado** — zero símbolos proibidos de framework/alocação dinâmica.
+- **Consumo de memória (`test_phase2_memory_lifecycle`)**: **Inalterado** (`sizeof(pidr_model_t)=112 B`, `sizeof(pidr_controller_t)=128 B`, `sizeof(pidr_workspace_t)=24 B`, `sizeof(pidr_resonator_coeff_t)=32 B`, `sizeof(pidr_resonator_state_t)=8 B`).
+- **Benchmark preliminar no host (Apple Silicon arm64, `-O3`, mediana de 5 ensaios — não extrapolar para MCUs)**:
+  - Fast-path `residual == 0` (`+Trk_res0`): `PID_N0` `-0.16 ns`, `PIDR_N1` `+1.03 ns`, `PIDR_N5` `+3.64 ns`, `PIDR_N16` `+3.26 ns`, `PIDR_N64_noph` `+2.58 ns`, `PIDR_N64_ph` `+0.45 ns` (**$O(1)$**).
+  - Residual não nulo (`+Trk_simp` / `+Trk_id`): `PID_N0` `+5.90 / +5.91 ns`, `PIDR_N1` `+7.84 / +8.38 ns`, `PIDR_N5_noph` `+14.76 / +15.91 ns`, `PIDR_N16_noph` `+15.85 / +17.44 ns`, `PIDR_N64_noph` `+46.90 / +45.08 ns`, `PIDR_N64_ph` `+60.01 / +73.13 ns` (**$O(N)$**).
+
+### Limitações e Próximo Passo
+
+- `uint32_t sample_id` possui wrap-around natural após $2^{32}-1$ amostras (pulando `0`, que representa "nenhuma amostra válida"), e `pidr_reset()` reinicia o contador em `0`; identificadores antigos reutilizados após wrap-around completo ou após `pidr_reset()` seguido do mesmo número de atualizações não são distinguíveis.
+- Aguardar aprovação da Fase 6C e autorização explícita para iniciar a **Fase 6D — Validação integrada, regressão completa, malha fechada e benchmarks**.
+
+### Commit
+
+- Registrado no commit da Fase 6C (ver `git log -n 1`).

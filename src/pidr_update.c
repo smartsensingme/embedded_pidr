@@ -276,20 +276,3 @@ pidr_err_t pidr_update_variable_dt(pidr_controller_t *controller,
     }
     return finish_pid_only_step(controller, model, &step, output);
 }
-
-/* External tracking application belongs to Phase 6C (ADR-008/015). */
-pidr_err_t pidr_apply_tracking(pidr_controller_t *controller,
-                               float actual_output) {
-    (void)controller;
-    (void)actual_output;
-    return PIDR_ERR_UNSUPPORTED;
-}
-
-pidr_err_t pidr_apply_tracking_for_sample(pidr_controller_t *controller,
-                                          uint32_t sample_id,
-                                          float actual_output) {
-    (void)controller;
-    (void)sample_id;
-    (void)actual_output;
-    return PIDR_ERR_UNSUPPORTED;
-}

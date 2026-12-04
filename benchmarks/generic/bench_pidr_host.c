@@ -302,6 +302,84 @@ static void bench_aw_case(const char *label, size_t n, bool with_i, bool with_ph
     }
 }
 
+static void bench_tracking_case(const char *label, size_t n, bool with_i, bool with_phase) {
+    enum { ITERS = 500000 };
+    static pidr_resonator_config_t pres[64];
+    static pidr_resonator_coeff_t coeffs[64];
+    static pidr_resonator_state_t s0[64], s1[64], s2[64], s3[64], ws_s[64];
+
+    for (size_t i = 0U; i < n; ++i) {
+        pres[i] = (pidr_resonator_config_t){
+            .frequency_hz = 60.0f * (float)(i + 1U),
+            .kr = 20.0f,
+            .damping_hz = 2.0f,
+            .phase_lead_rad = with_phase ? 0.2f : 0.0f
+        };
+    }
+
+    const pidr_config_t cfg = {
+        .sample_rate_hz = 20000.0f, .kp = 1.0f, .ki = with_i ? 20.0f : 0.0f,
+        .kd = with_i ? 0.002f : 0.0f, .derivative_filter_tau_s = with_i ? 0.004f : 0.0f,
+        .output_min = -10.0f, .output_max = 10.0f, .anti_windup_tracking_time_s = 0.005f,
+        .resonators = (n > 0U) ? pres : NULL, .resonator_count = n,
+    };
+    const pidr_model_storage_t ms = {coeffs, n};
+    const pidr_instance_storage_t is0 = {s0, n, NULL, 0U};
+    const pidr_instance_storage_t is1 = {s1, n, NULL, 0U};
+    const pidr_instance_storage_t is2 = {s2, n, NULL, 0U};
+    const pidr_instance_storage_t is3 = {s3, n, NULL, 0U};
+    pidr_workspace_t ws = {ws_s, NULL, n};
+
+    pidr_model_t model;
+    pidr_controller_t c_upd, c_res0, c_simp, c_sid;
+    pidr_prepare(&model, &cfg, (n > 0U) ? &ms : NULL);
+    pidr_init(&c_upd,  &model, (n > 0U) ? &is0 : NULL, (n > 0U) ? &ws : NULL);
+    pidr_init(&c_res0, &model, (n > 0U) ? &is1 : NULL, (n > 0U) ? &ws : NULL);
+    pidr_init(&c_simp, &model, (n > 0U) ? &is2 : NULL, (n > 0U) ? &ws : NULL);
+    pidr_init(&c_sid,  &model, (n > 0U) ? &is3 : NULL, (n > 0U) ? &ws : NULL);
+
+    double r_upd[TRIALS], r_res0[TRIALS], r_simp[TRIALS], r_sid[TRIALS];
+    volatile float sink = 0.0f;
+    float out = 0.0f;
+
+    for (int t = 0; t < TRIALS; ++t) {
+        double t0 = now_s();
+        for (int i = 0; i < ITERS; ++i) {
+            pidr_update(&c_upd, 1.0f, 0.0f, &out);
+            sink = out;
+        }
+        r_upd[t] = (now_s() - t0) * 1e9 / ITERS;
+
+        t0 = now_s();
+        for (int i = 0; i < ITERS; ++i) {
+            pidr_update(&c_res0, 1.0f, 0.0f, &out);
+            pidr_apply_tracking(&c_res0, out); /* residual == 0 fast-path */
+            sink = out;
+        }
+        r_res0[t] = ((now_s() - t0) * 1e9 / ITERS) - r_upd[t];
+
+        t0 = now_s();
+        for (int i = 0; i < ITERS; ++i) {
+            pidr_update(&c_simp, 1.0f, 0.0f, &out);
+            pidr_apply_tracking(&c_simp, out - 1.0f); /* non-zero residual */
+            sink = out;
+        }
+        r_simp[t] = ((now_s() - t0) * 1e9 / ITERS) - r_upd[t];
+
+        t0 = now_s();
+        for (int i = 0; i < ITERS; ++i) {
+            pidr_update(&c_sid, 1.0f, 0.0f, &out);
+            pidr_apply_tracking_for_sample(&c_sid, pidr_get_sample_id(&c_sid), out - 1.0f);
+            sink = out;
+        }
+        r_sid[t] = ((now_s() - t0) * 1e9 / ITERS) - r_upd[t];
+    }
+    (void)sink;
+    sort_trials(r_upd); sort_trials(r_res0); sort_trials(r_simp); sort_trials(r_sid);
+    printf("| %-14s | %6.2f ns | %6.2f ns | %6.2f ns | %6.2f ns |\n",
+           label, r_upd[2], r_res0[2], r_simp[2], r_sid[2]);
+}
+
 int main(void) {
     printf("=== Pure PID Benchmark (median [min..max] ns/iter, 5 trials) ===\n");
     printf("| Config         | esp_pid (ns)        | pidr_fix (ns)       | pidr_var (ns)       |\n");
@@ -330,5 +408,18 @@ int main(void) {
     bench_aw_case("PIDR_N16_ph",   16U, true,  true);
     bench_aw_case("PIDR_N64_noph", 64U, true,  false);
     bench_aw_case("PIDR_N64_ph",   64U, true,  true);
+
+    printf("\n=== Phase 6C External Tracking Incremental Cost (median ns/iter, 5 trials) ===\n");
+    printf("| Case           | Upd_only  | +Trk_res0 | +Trk_simp | +Trk_id   |\n");
+    bench_tracking_case("PID_N0",        0U,  true,  false);
+    bench_tracking_case("PR_N5_noph",    5U,  false, false);
+    bench_tracking_case("PR_N5_phase",   5U,  false, true);
+    bench_tracking_case("PIDR_N1_noph",  1U,  true,  false);
+    bench_tracking_case("PIDR_N5_noph",  5U,  true,  false);
+    bench_tracking_case("PIDR_N5_phase", 5U,  true,  true);
+    bench_tracking_case("PIDR_N16_noph", 16U, true,  false);
+    bench_tracking_case("PIDR_N16_ph",   16U, true,  true);
+    bench_tracking_case("PIDR_N64_noph", 64U, true,  false);
+    bench_tracking_case("PIDR_N64_ph",   64U, true,  true);
     return 0;
 }

@@ -216,18 +216,18 @@ Este arquivo mantém um histórico cumulativo e imutável das decisões arquitet
 ## ADR-015: Contrato de Casos de Borda e Retry do Tracking Externo
 
 - **Data**: 2026-12-04
-- **Status**: **Aprovada (implementação prevista na Fase 6C)**
+- **Status**: **Aprovada e Implementada (Fase 6C)**
 - **Decisão Adotada**: Em `pidr_apply_tracking()` e `pidr_apply_tracking_for_sample()`:
   1. `actual_output` fora de `[output_min, output_max]` **não** é saturado automaticamente;
-  2. Falhas (`NaN`/`Inf`, overflow, `sample_id` incorreto) preservam integralmente o estado da última atualização (incluindo AW interno já aplicado) e permitem **retry** com valor válido (proteção contra duplicação considera apenas chamadas concluídas com sucesso);
-  3. Quando $T_t = 0$ ou `last_dt_valid == false` (`last_step_aw_alpha == 0.0f`), a chamada é aceita como no-op seguro (`tracking_applied = true`, `PIDR_OK`, zero mutação de estados).
+  2. Falhas (`NaN`/`Inf`, overflow, `sample_id` incorreto, workspace inválido) preservam integralmente o estado da última atualização (incluindo AW interno já aplicado) e permitem **retry** com valor válido (proteção contra duplicação considera apenas chamadas concluídas com sucesso);
+  3. Quando $T_t = 0$, `last_dt_valid == false`, residual zero ou correção arredondada para zero (`correction == 0.0f`), a chamada válida é aceita como no-op seguro que consome a oportunidade de tracking da amostra (`tracking_applied = true`, `PIDR_OK`, zero mutação de estados).
 
 ---
 
 ## ADR-016: Convenção de Diagnósticos Pré-Anti-Windup
 
 - **Data**: 2026-12-04
-- **Status**: **Aprovada e Implementada (Fase 6B)**
+- **Status**: **Aprovada e Implementada (Fases 6B–6C)**
 - **Decisão Adotada**: Preservar em `pidr_diagnostics_t` (`proportional`, `integral`, `derivative`, `resonant_total`) e em `diag_resonator_outputs[]` as contribuições **anteriores** ao subpasso de anti-windup (alinhado ao `esp_pr` `9203077`), garantindo que a soma das contribuições diagnosticadas corresponda sempre a `unsaturated_output` ($v[k]$). Os estados corrigidos permanecem acessíveis em `controller->integral_state` e `controller->states[]`, sem aumento de `sizeof()`.
 
 ---
@@ -235,7 +235,7 @@ Este arquivo mantém um histórico cumulativo e imutável das decisões arquitet
 ## ADR-017: Proibição de Tracking Externo no Modo Legado `PIDR_AW_EULER_LEGACY`
 
 - **Data**: 2026-12-04
-- **Status**: **Proposta — Aguardando aprovação do responsável (para Fase 6C)**
+- **Status**: **Aprovada e Implementada (Fase 6C)**
 - **Contexto**: Em `PIDR_AW_EULER_LEGACY` (`ADR-014`), o anti-windup interno aplica correção linear $\Delta t / T_t$ e **recompõe a saída na mesma amostra**, podendo trazer `output` para dentro dos limites quando $\Delta t / T_t > 1$. Consequentemente, o residual $\Delta u_{ext} = u_{actual} - u_{sat}$ perde a propriedade de decomposição ortogonal sobre $u_{sat}$ definida em `ADR-002`, gerando risco de dupla correção ou sobrecorreção se `pidr_apply_tracking*()` for combinado com o modo legado.
-- **Decisão Proposta**: Em `pidr_apply_tracking()` e `pidr_apply_tracking_for_sample()` (Fase 6C), retornar `PIDR_ERR_UNSUPPORTED` quando `model->anti_windup_mode == PIDR_AW_EULER_LEGACY` (preservando integralmente o estado do controlador). Aplicações que exigem tracking externo devem utilizar o modo padrão `PIDR_AW_EXPONENTIAL`.
+- **Decisão Adotada**: Em `pidr_apply_tracking()` e `pidr_apply_tracking_for_sample()`, retornar `PIDR_ERR_UNSUPPORTED` quando `model->anti_windup_mode == PIDR_AW_EULER_LEGACY`, preservando integralmente estados, diagnósticos, `sample_id` e flags de tracking. Aplicações que exigem tracking externo devem utilizar o modo padrão `PIDR_AW_EXPONENTIAL`.
 - **Justificativa**: Elimina ambiguidade matemática e qualquer possibilidade de dupla correção no modo legado, mantendo o contrato de residual exato restrito ao modo exponencial pós-amostra.

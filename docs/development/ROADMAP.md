@@ -124,12 +124,12 @@ Legenda de status:
 **Critério de aceitação**: Anti-windup interno operacional nos 3 caminhos com zero regressão no fast-path não saturado, regressão estrita contra `esp_pr` com AW aprovada e zero falhas em ASan/UBSan.
 
 ### Fase 6C — Implementação do tracking externo
-**Status Geral**: Pendente
+**Status Geral**: Validado (aguardando autorização para iniciar a Fase 6D)
 **Dependências**: Fase 6B
 
-- [ ] Implementar `pidr_apply_tracking()` e `pidr_apply_tracking_for_sample()` em `src/pidr_anti_windup.c` sobre residual $\Delta u_{ext} = u_{actual} - u_{sat}$
-- [ ] Garantir atomicidade transacional independente, retry após falha, rejeição de duplicatas/atrasos e fast-path quando residual = 0
-- [ ] Validar todos os casos de borda (`dt` inválido, $T_t = 0$, `actual_output` fora dos limites, `sample_id` incorreto, overflow) sob Debug, Release e ASan/UBSan
+- [V] Implementar `pidr_apply_tracking()` e `pidr_apply_tracking_for_sample()` em `src/pidr_anti_windup.c` sobre residual $\Delta u_{ext} = u_{actual} - u_{sat}$, reutilizando `pidr_aw_step_alpha()`, `pidr_aw_apply_integral()` e `pidr_aw_apply_resonators()`
+- [V] Garantir atomicidade transacional independente, cálculo sob demanda de $\alpha_{aw}$ em intervalo variável não saturado, retry após falha, rejeição de duplicatas/atrasos, restrição `ADR-017` em `PIDR_AW_EULER_LEGACY` e fast-path quando `correction == 0.0f`
+- [V] Validar todos os casos de borda, equivalência 2-etapas vs 1-etapa, regressão vs `esp_pr`, simulações preliminares em malha fechada (1ª e 2ª ordem) e benchmarks sob Debug, Release e ASan/UBSan
 
 **Critério de aceitação**: APIs de tracking externo validadas sem duplicação de correção, com todos os casos de borda e garantias transacionais cobertos por testes automatizados.
 
