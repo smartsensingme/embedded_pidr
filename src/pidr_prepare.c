@@ -44,6 +44,82 @@ static pidr_exec_path_t select_exec_path(bool has_p,
     return phase_comp ? PIDR_PATH_PIDR_PHASE : PIDR_PATH_PIDR_NO_PHASE;
 }
 
+static pidr_err_t compute_resonator_coeff(const pidr_resonator_config_t *r,
+                                          double sample_rate_hz,
+                                          double weight_share,
+                                          pidr_resonator_coeff_t *out,
+                                          bool *phase_comp) {
+    /* Exact incremental SOGI-Tustin preparation from esp_pr (9203077),
+     * evaluated entirely in double before quantizing to float. */
+    const double pi = 3.14159265358979323846;
+    const double g = tan(pi * (double)r->frequency_hz / sample_rate_hz);
+    const double c = 2.0 * (double)r->damping_hz / (double)r->frequency_hz * g;
+    const double d = 1.0 + c + g * g;
+    const double k1 = -2.0 * (c + g * g) / d;
+    const double k2 = -2.0 * g / d;
+    const double ke = (double)r->kr * c / d;
+
+    if (!isfinite(g) || fabs(g) > (double)FLT_MAX ||
+        !isfinite(k1) || fabs(k1) > (double)FLT_MAX ||
+        !isfinite(k2) || fabs(k2) > (double)FLT_MAX ||
+        !isfinite(ke) || fabs(ke) > (double)FLT_MAX) {
+        return PIDR_ERR_NUMERIC;
+    }
+
+    const double cp =
+        (r->phase_lead_rad == 0.0f) ? 1.0 : cos((double)r->phase_lead_rad);
+    const double cq =
+        (r->phase_lead_rad == 0.0f) ? 0.0 : -sin((double)r->phase_lead_rad);
+    const double tp = weight_share * cp;
+    const double tq = weight_share * cq;
+    if (!isfinite(cp) || !isfinite(cq) || !isfinite(tp) || !isfinite(tq)) {
+        return PIDR_ERR_NUMERIC;
+    }
+
+    pidr_resonator_coeff_t coef;
+    coef.k1 = (float)k1;
+    coef.k2 = (float)k2;
+    coef.ke = (float)ke;
+    coef.g = (float)g;
+    coef.cp = (float)cp;
+    coef.cq = (float)cq;
+    coef.track_p = (float)tp;
+    coef.track_q = (float)tq;
+
+    /* Strict second-order Jury stability check AFTER float rounding:
+     *   1 - det(A)         = g*k2 - k1 > 0
+     *   1 - tr(A) + det(A) = -2*g*k2   > 0
+     *   1 + tr(A) + det(A) = 4 + 2*k1  > 0 */
+    const double gk2 = (double)coef.g * (double)coef.k2;
+    const double k1_d = (double)coef.k1;
+    if (!(gk2 - k1_d > 0.0 && -2.0 * gk2 > 0.0 && 4.0 + 2.0 * k1_d > 0.0)) {
+        return PIDR_ERR_UNSTABLE;
+    }
+
+    if (r->kr > 0.0f && (coef.cp != 1.0f || coef.cq != 0.0f)) {
+        *phase_comp = true;
+    }
+    *out = coef;
+    return PIDR_OK;
+}
+
+static double resonator_weight_share(const pidr_config_t *config,
+                                     const pidr_resonator_config_t *r,
+                                     double gain_sum,
+                                     double explicit_sum) {
+    if (r->kr <= 0.0f) {
+        return 0.0;
+    }
+    if (config->aw_weight_mode == PIDR_AW_WEIGHTS_EXPLICIT) {
+        return (explicit_sum > 0.0) ? ((double)r->aw_weight / explicit_sum) : 0.0;
+    }
+    /* PIDR_AW_WEIGHTS_AUTO:
+     * - Pure PR (ki == 0): exact esp_pr (9203077) share Kr_i / sum(Kr).
+     * - PIDR (ki != 0): provisional 50% shared across resonators (finalized in Phase 6). */
+    const double res_group = (config->ki != 0.0f) ? 0.5 : 1.0;
+    return (gain_sum > 0.0) ? (res_group * ((double)r->kr / gain_sum)) : 0.0;
+}
+
 pidr_err_t pidr_prepare(pidr_model_t *model,
                         const pidr_config_t *config,
                         const pidr_model_storage_t *storage) {
@@ -146,8 +222,9 @@ pidr_err_t pidr_prepare(pidr_model_t *model,
         }
     }
 
-    /* Pass 1: validate every resonator config before touching *model or coeffs[]. */
-    bool phase_comp = false;
+    /* Pass 1a: validate resonator configs and accumulate gain/weight sums. */
+    double gain_sum = 0.0;
+    double explicit_sum = (config->ki != 0.0f) ? (double)config->aw_weight_i : 0.0;
     bool has_active_resonator = false;
     for (size_t i = 0U; i < n; ++i) {
         const pidr_resonator_config_t *r = &config->resonators[i];
@@ -157,13 +234,37 @@ pidr_err_t pidr_prepare(pidr_model_t *model,
         }
         if (r->kr > 0.0f) {
             has_active_resonator = true;
-            if (r->phase_lead_rad != 0.0f) {
-                phase_comp = true;
-            }
+            gain_sum += (double)r->kr;
+            explicit_sum += (double)r->aw_weight;
+        }
+    }
+    if (!isfinite(gain_sum) || !isfinite(explicit_sum)) {
+        return PIDR_ERR_NUMERIC;
+    }
+
+    /* Pass 1b: compute & validate EVERY resonator + Jury check into temporary stack
+     * storage so any failure leaves *model and coeffs_buf[] 100% untouched (ADR-007). */
+    bool phase_comp = false;
+    const double fs_d = (double)config->sample_rate_hz;
+    for (size_t i = 0U; i < n; ++i) {
+        const pidr_resonator_config_t *r = &config->resonators[i];
+        const double share = resonator_weight_share(config, r, gain_sum, explicit_sum);
+        pidr_resonator_coeff_t tmp;
+        const pidr_err_t err =
+            compute_resonator_coeff(r, fs_d, share, &tmp, &phase_comp);
+        if (err != PIDR_OK) {
+            return err;
         }
     }
 
-    /* Pass 2: build candidate model and commit atomically (cannot fail). */
+    /* Pass 2: all validations passed; write coefficients and commit *model atomically. */
+    for (size_t i = 0U; i < n; ++i) {
+        const pidr_resonator_config_t *r = &config->resonators[i];
+        const double share = resonator_weight_share(config, r, gain_sum, explicit_sum);
+        bool unused_phase = false;
+        (void)compute_resonator_coeff(r, fs_d, share, &coeffs_buf[i], &unused_phase);
+    }
+
     pidr_model_t next;
     memset(&next, 0, sizeof(next));
     next.coeffs = coeffs_buf;
@@ -197,10 +298,6 @@ pidr_err_t pidr_prepare(pidr_model_t *model,
                                       phase_comp);
     next.prepared = true;
 
-    if (n > 0U) {
-        /* SOGI-Tustin coefficient discretization & Jury check belong to Phase 4. */
-        memset(coeffs_buf, 0, n * sizeof(pidr_resonator_coeff_t));
-    }
     *model = next;
     return PIDR_OK;
 }

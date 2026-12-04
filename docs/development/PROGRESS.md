@@ -273,3 +273,44 @@
 ### Commit
 
 - Registrado no commit da Fase 3 (ver `git log -n 1`).
+
+---
+
+## Sessão 6 — 2026-12-04 (Fase 4 — Núcleo ressonante portátil)
+
+- **Fase atual**: Fase 4 — Núcleo ressonante portátil (**Validada**)
+- **Objetivo da sessão**: Migrar integralmente a realização incremental SOGI-Tustin de `esp_pr` (`9203077`) para o `embedded_pidr` sem limite global fixo de ressonadores, com preparação atômica em dois passos em `double -> float` e teste estrito de Jury pós-quantização (`src/pidr_prepare.c`), execução em `float` com `fmaf()` e workspace transacional (`src/pidr_resonator_core.c`), caminho provisório PR-only em `src/pidr_update.c` preservando PID puro intacto, e validação completa (regressão 0-ULP, escalabilidade 0..128, resposta em frequência estacionária real incluindo $Q=5000$, sanitizers, disassembly e benchmarks preliminares).
+
+### Arquivos Criados ou Modificados
+
+- `src/pidr_resonator_core.c` (criado — `pidr_resonator_eval`, `pidr_resonator_commit`, 4 laços especializados sem/com fase e sem/com diagnósticos)
+- `src/pidr_prepare.c` (adicionada discretização incremental SOGI-Tustin em `double -> float` + validação estrita de Jury pós-quantização em dois passos atômicos)
+- `src/pidr_internal.h` (adicionados contratos `pidr_resonator_eval` e `pidr_resonator_commit`)
+- `src/pidr_update.c` (adicionado caminho provisório PR-only sem I/D; PID puro $N=0$ inalterado; PIDR retorna `PIDR_ERR_UNSUPPORTED` até Fase 5)
+- `CMakeLists.txt` e `tests/CMakeLists.txt` (adicionados `src/pidr_resonator_core.c`, `test_phase4_resonator_core`, `test_phase4_pr_regression`)
+- `tests/unit/test_phase4_resonator_core.c` (criado — 3.635 verificações, $N=0..128$, injeção de falha no início/meio/fim, atomicidade de `prepare` e Jury)
+- `tests/regression/test_phase4_pr_regression.c` (criado — 658.324 verificações: regressão 0-ULP contra `esp_pr` `9203077` + resposta em frequência quantizada e inicialização fasorial estacionária)
+- `docs/development/ARCHITECTURE.md`, `NUMERICAL_VALIDATION.md`, `ROADMAP.md`, `PROGRESS.md` (atualizados)
+
+### Resultados Reais dos Testes e Verificações
+
+- **Release (`build-host`, AppleClang 21.0.0, `-std=c99 -Wall -Wextra -Wpedantic`)**: **Aprovado** — 13/13 testes CTest aprovados em 0.30 s, zero warnings.
+- **Debug (`build-debug`)**: **Aprovado** — 13/13 testes aprovados em 0.58 s.
+- **ASan + UBSan (`build-asan`)**: **Aprovado** — 13/13 testes aprovados em 2.35 s, zero erros de memória ou UB.
+- **Regressão estrita vs `esp_pr` (`9203077`)**: `0 ULP` (bit a bit) nos 8 coeficientes, em todos os estados `(p, q)` e em todas as contribuições individuais (com e sem compensação de fase); saída total dentro de `1.29e-07` rel (associatividade de soma).
+- **Disassembly (`objdump -d` em `pidr_resonator_core.c.o`)**: `14 fmadd` (FMA hardware single-precision), `0 fdiv`, `0 fcvt`, `0 bl` (zero chamadas externas/`libm`).
+- **Benchmark preliminar no host (2M iterações PR / 10M PID, Apple Silicon arm64, `-O3` — não extrapolar para MCUs)**:
+  - `N=1 (phase=0)`: `esp_pr` 12.66 ns vs `pidr_noDiag` 12.39 ns (`pidr_wDiag` 15.10 ns)
+  - `N=16 (phase=0)`: `esp_pr` 26.37 ns vs `pidr_noDiag` 28.70 ns (`1.79 ns/res`)
+  - `N=64 (phase=0)`: `pidr_noDiag` 90.17 ns (`1.41 ns/res` — linear $O(N)$)
+  - Pure PID (`N=0, PID_err_filt`): 9.75 ns (Fase 3: 9.46 ns — sem regressão).
+
+### Limitações e Próximo Passo
+
+- Combinações PIDR (`(I ou D) + R`) retornam `PIDR_ERR_UNSUPPORTED` (Fase 5).
+- Anti-windup centralizado e `pidr_apply_tracking*` pertencem à Fase 6.
+- Aguardar autorização do responsável para iniciar a **Fase 5 — Unificação PIDR**.
+
+### Commit
+
+- Registrado no commit da Fase 4 (ver `git log -n 1`).

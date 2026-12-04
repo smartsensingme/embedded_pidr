@@ -72,16 +72,16 @@ Legenda de status:
 ---
 
 ## Fase 4 — Núcleo ressonante portátil
-**Status Geral**: Pendente
+**Status Geral**: Validado (aguardando autorização para iniciar a Fase 5)
 **Dependências**: Fase 3
 
-- [ ] Implementar preparação em `double` (`tan`, `sin`, `cos`, prewarping individual) e representação incremental SOGI-Tustin em `float`
-- [ ] Implementar validação estrita de estabilidade de Jury após quantização na forma incremental
-- [ ] Implementar `src/pidr_resonator_core.c` em `float` com `fmaf()`, estados escalonados e caminhos separados sem/com compensação de fase
-- [ ] Implementar `pidr_make_harmonics()` sem limite global fixo
-- [ ] Validar com 0, 1, 3, 5, 16, 17, 32, 64 e 128 ressonadores, regressão contra `esp_pr` e precisão contra referência `double`
+- [V] Implementar preparação incremental SOGI-Tustin em `double -> float` (`k1, k2, ke, g, cp, cq, track_p, track_q`) e validação estrita de estabilidade de Jury pós-quantização em `src/pidr_prepare.c` (dois passos atômicos, 0 B workspace de preparação)
+- [V] Implementar `src/pidr_resonator_core.c` preservando exatamente a ordem de operações, `fmaf()`, estados escalonados e despacho de fase/diagnósticos fora do laço, com workspace transacional sem limite global fixo
+- [V] Adicionar caminho provisório PR-only em `src/pidr_update.c` preservando intacto o caminho PID puro ($N=0$) e mantendo PIDR reservado à Fase 5
+- [V] Validar escalabilidade de 0 a 128 ressonadores (`test_phase4_resonator_core`, 3.635 checks) e regressão estrita 0-ULP contra `esp_pr` (`9203077`) + resposta em frequência e regime estacionário real (`test_phase4_pr_regression`, 658.324 checks) em Debug, Release e ASan+UBSan
+- [V] Verificar disassembly (`14 fmadd`, `0 fdiv`, `0 fcvt`, `0 bl`) e benchmarks preliminares no host confirmando escalabilidade $O(N)$ e ausência de regressão no PID puro
 
-**Critério de aceitação**: Testes de regressão e precisão numérica aprovados; modelos com >16 ressonadores funcionando sem acessos fora de fronteira (ASan/UBSan).
+**Critério de aceitação**: Núcleo ressonante passa em regressão estrita (0 ULP em coeficientes, estados e contribuições) e precisão numérica/estacionária; modelos com 0 a 128 ressonadores funcionam sem acessos fora de fronteira (ASan/UBSan).
 
 ---
 

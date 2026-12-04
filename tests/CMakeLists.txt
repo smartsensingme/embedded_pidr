@@ -130,3 +130,22 @@ target_link_libraries(test_phase3_pid_regression PRIVATE
     pidr_build_flags
 )
 add_test(NAME test_phase3_pid_regression COMMAND test_phase3_pid_regression)
+
+# --- Phase 4 Unit, Scalability & Strict PR Regression Tests ---
+
+add_executable(test_phase4_resonator_core "${CMAKE_CURRENT_SOURCE_DIR}/unit/test_phase4_resonator_core.c")
+target_link_libraries(test_phase4_resonator_core PRIVATE
+    embedded_pidr::embedded_pidr
+    pidr_ref_models
+    pidr_build_flags
+)
+add_test(NAME test_phase4_resonator_core COMMAND test_phase4_resonator_core)
+
+add_executable(test_phase4_pr_regression "${CMAKE_CURRENT_SOURCE_DIR}/regression/test_phase4_pr_regression.c")
+target_link_libraries(test_phase4_pr_regression PRIVATE
+    embedded_pidr::embedded_pidr
+    ref_esp_pr
+    pidr_ref_models
+    pidr_build_flags
+)
+add_test(NAME test_phase4_pr_regression COMMAND test_phase4_pr_regression)

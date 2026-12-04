@@ -109,4 +109,15 @@ void pidr_pid_commit(pidr_controller_t *controller,
                      float aw_correction,
                      float step_aw_alpha);
 
+/* --- Resonator Core Internal Contracts (src/pidr_resonator_core.c) --- */
+
+pidr_err_t pidr_resonator_eval(const pidr_model_t *model,
+                               const pidr_controller_t *controller,
+                               pidr_workspace_t *workspace,
+                               float error,
+                               float *out_resonant_total);
+
+void pidr_resonator_commit(pidr_controller_t *controller,
+                           const pidr_workspace_t *workspace);
+
 #endif /* PIDR_INTERNAL_H_ */

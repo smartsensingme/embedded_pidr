@@ -106,3 +106,30 @@ Em vez de exigir centenas de milhões de amostras para casos de $Q$ extremo, a v
 2. **Inicialização dos estados em regime permanente**: inicializar $(p[0], q[0])$ no estado estacionário fasorial analítico para a frequência de excitação e simular alguns ciclos para medir deriva/erro estacionário em `float`.
 3. **Separação explícita entre testes transitórios e estacionários**: somente classificar como "regime permanente" ensaios cuja acomodação efetiva satisfaça $t_{\text{settle}} \ge 8\tau$ (ou com inicialização estacionária).
 4. **Referência opcional de precisão arbitrária (melhoria futura)**: utilizar script Python auxiliar com `mpmath` (ex.: 50–100 dígitos decimais) exclusivamente no ambiente de validação para arbitrar divergências entre Ref B (`double` incremental) e Ref C (`double` Direct-Form I) em regimes extremos ($f_s/f_0 \ge 10^5$), sem qualquer dependência no núcleo C99.
+
+---
+
+## 7. Resultados de Regressão Estrita e Regime Permanente — Fase 4 (`embedded_pidr` vs `esp_pr` `9203077`)
+
+### 7.1. Regressão Estrita (`test_phase4_pr_regression`, 4 ramos harmônicos 1/3/5/7 a 14,4 kHz, 4800 amostras)
+
+| Modo | Coeficientes (8 campos) | Estados `(p, q)` | Contribuições individuais | Saída total (`kp*e + sum(r_i)`) |
+|---|---|---|---|---|
+| Sem fase (`phase=0`) | **0 ULP** (bit a bit) | **0 ULP** (bit a bit) | **0 ULP** (bit a bit) | `1.29e-07` rel (`6.10e-05` abs) |
+| Com fase (`phase=1`) | **0 ULP** (bit a bit) | **0 ULP** (bit a bit) | **0 ULP** (bit a bit) | `6.43e-08` rel (`3.05e-05` abs) |
+
+*(A pequena diferença na saída total decorre exclusivamente da associatividade de soma: `u_p + (r0 + r1 + r2 + r3)` no núcleo desacoplado vs `(((u_p + r0) + r1) + r2) + r3` no `esp_pr`.)*
+
+### 7.2. Validação Estacionária Real e Resposta em Frequência dos Coeficientes Quantizados
+
+Avaliação direta de $H_{\text{float}}(e^{j\omega_0 T_s})$ sobre os coeficientes incrementais quantizados `(k1, k2, ke, g, cp, cq)` combinada com inicialização fasorial em regime permanente e simulação de 3 ciclos completos em `float`:
+
+| Caso | `H_gainErr%` | `H_phErr_d` | `SS_relRMS(A,B)` | `SS_gainErr%` | `SS_phErr_d` |
+|---|---:|---:|---:|---:|---:|
+| `10k_60Hz_Q15` | 0.00000% | 0.00004° | `3.291e-07` | 0.00003% | 0.00000° |
+| `20k_60Hz_Q15_ph30` | 0.00001% | 0.00002° | `8.643e-07` | 0.00007% | 0.00001° |
+| `50k_60Hz_Q15` | 0.00000% | 0.00003° | `5.229e-07` | 0.00001% | 0.00003° |
+| `100k_60Hz_Q15_ph30` | 0.00001% | 0.00005° | `1.003e-06` | 0.00000% | 0.00005° |
+| `100k_10Hz_Q10` | 0.00000% | 0.00001° | `1.197e-06` | 0.00002% | 0.00005° |
+| `100k_1Hz_Q5` | 0.00000% | 0.00000° | `4.555e-06` | 0.00019% | 0.00022° |
+| `100k_1Hz_Q5000_ss` ($\tau \approx 1591{,}5\text{ s}$) | 0.00000% | 0.00679° | `7.927e-06` | 0.00060% | 0.00019° |
