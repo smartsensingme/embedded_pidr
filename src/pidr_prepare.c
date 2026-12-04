@@ -106,16 +106,20 @@ static pidr_err_t compute_resonator_coeff(const pidr_resonator_config_t *r,
 static double resonator_weight_share(const pidr_config_t *config,
                                      const pidr_resonator_config_t *r,
                                      double gain_sum,
-                                     double explicit_sum) {
+                                     double explicit_max,
+                                     double explicit_sum_scaled) {
     if (r->kr <= 0.0f) {
         return 0.0;
     }
     if (config->aw_weight_mode == PIDR_AW_WEIGHTS_EXPLICIT) {
-        return (explicit_sum > 0.0) ? ((double)r->aw_weight / explicit_sum) : 0.0;
+        if (explicit_max <= 0.0 || explicit_sum_scaled <= 0.0) {
+            return 0.0;
+        }
+        return ((double)r->aw_weight / explicit_max) / explicit_sum_scaled;
     }
-    /* PIDR_AW_WEIGHTS_AUTO:
-     * - Pure PR (ki == 0): exact esp_pr (9203077) share Kr_i / sum(Kr).
-     * - PIDR (ki != 0): provisional 50% shared across resonators (finalized in Phase 6). */
+    /* PIDR_AW_WEIGHTS_AUTO (ADR-012 hierarchical policy, beta = 0.5):
+     * - Pure PR (ki == 0): exact esp_pr (9203077) share Kr_j / sum(Kr).
+     * - PIDR (ki != 0):    0.5 * Kr_j / sum(Kr), invariant to N. */
     const double res_group = (config->ki != 0.0f) ? 0.5 : 1.0;
     return (gain_sum > 0.0) ? (res_group * ((double)r->kr / gain_sum)) : 0.0;
 }
@@ -161,6 +165,13 @@ pidr_err_t pidr_prepare(pidr_model_t *model,
         return PIDR_ERR_UNSUPPORTED;
     }
 
+    /* ADR-013 strict eligibility: reject explicit positive weight on inactive I. */
+    const bool i_eligible = (config->ki != 0.0f);
+    if (config->aw_weight_mode == PIDR_AW_WEIGHTS_EXPLICIT &&
+        !i_eligible && config->aw_weight_i > 0.0f) {
+        return PIDR_ERR_INVALID_ARG;
+    }
+
     if (pidr_mul_overflow_size(n, sizeof(pidr_resonator_config_t)) ||
         pidr_mul_overflow_size(n, sizeof(pidr_resonator_coeff_t))) {
         return PIDR_ERR_INVALID_ARG;
@@ -192,16 +203,15 @@ pidr_err_t pidr_prepare(pidr_model_t *model,
     float dt_s = 0.0f;
     float ki_dt = 0.0f;
     float derivative_alpha = 0.0f;
+    double dt_d = 0.0;
     const float kd_signed =
         (config->derivative_source == PIDR_DERIVATIVE_ON_MEASUREMENT)
             ? -config->kd
             : config->kd;
 
     if (config->timing_mode == PIDR_TIMING_FIXED) {
-        const double dt_d = 1.0 / (double)config->sample_rate_hz;
-        const double ki_dt_d = (config->ki != 0.0f)
-                                   ? ((double)config->ki * dt_d)
-                                   : 0.0;
+        dt_d = 1.0 / (double)config->sample_rate_hz;
+        const double ki_dt_d = i_eligible ? ((double)config->ki * dt_d) : 0.0;
         const double d_alpha_d =
             (config->kd != 0.0f)
                 ? ((config->derivative_filter_tau_s > 0.0f)
@@ -222,9 +232,11 @@ pidr_err_t pidr_prepare(pidr_model_t *model,
         }
     }
 
-    /* Pass 1a: validate resonator configs and accumulate gain/weight sums. */
+    /* Pass 1a: validate resonator configs, strict eligibility, and weight scale. */
     double gain_sum = 0.0;
-    double explicit_sum = (config->ki != 0.0f) ? (double)config->aw_weight_i : 0.0;
+    double explicit_max = (i_eligible && config->aw_weight_mode == PIDR_AW_WEIGHTS_EXPLICIT)
+                              ? (double)config->aw_weight_i
+                              : 0.0;
     bool has_active_resonator = false;
     for (size_t i = 0U; i < n; ++i) {
         const pidr_resonator_config_t *r = &config->resonators[i];
@@ -235,11 +247,87 @@ pidr_err_t pidr_prepare(pidr_model_t *model,
         if (r->kr > 0.0f) {
             has_active_resonator = true;
             gain_sum += (double)r->kr;
-            explicit_sum += (double)r->aw_weight;
+            if (config->aw_weight_mode == PIDR_AW_WEIGHTS_EXPLICIT &&
+                (double)r->aw_weight > explicit_max) {
+                explicit_max = (double)r->aw_weight;
+            }
+        } else if (config->aw_weight_mode == PIDR_AW_WEIGHTS_EXPLICIT &&
+                   r->aw_weight > 0.0f) {
+            /* ADR-013: positive explicit weight on zero-gain resonator rejected. */
+            return PIDR_ERR_INVALID_ARG;
         }
     }
-    if (!isfinite(gain_sum) || !isfinite(explicit_sum)) {
+    if (!isfinite(gain_sum)) {
         return PIDR_ERR_NUMERIC;
+    }
+
+    /* Scale-invariant sum for explicit weights (immune to overflow/underflow). */
+    double explicit_sum_scaled = 0.0;
+    if (config->aw_weight_mode == PIDR_AW_WEIGHTS_EXPLICIT && explicit_max > 0.0) {
+        if (i_eligible) {
+            explicit_sum_scaled += (double)config->aw_weight_i / explicit_max;
+        }
+        for (size_t i = 0U; i < n; ++i) {
+            const pidr_resonator_config_t *r = &config->resonators[i];
+            if (r->kr > 0.0f) {
+                explicit_sum_scaled += (double)r->aw_weight / explicit_max;
+            }
+        }
+        if (!isfinite(explicit_sum_scaled) || explicit_sum_scaled <= 0.0) {
+            return PIDR_ERR_NUMERIC;
+        }
+    }
+
+    /* Compute normalized integral anti-windup weight in double -> float. */
+    double aw_weight_i_d = 0.0;
+    bool has_any_aw_weight = false;
+    if (config->aw_weight_mode == PIDR_AW_WEIGHTS_EXPLICIT) {
+        if (explicit_max > 0.0) {
+            has_any_aw_weight = true;
+            if (i_eligible) {
+                aw_weight_i_d = ((double)config->aw_weight_i / explicit_max) /
+                                explicit_sum_scaled;
+            }
+        }
+    } else {
+        /* PIDR_AW_WEIGHTS_AUTO (ADR-012): hierarchical beta = 0.5 */
+        if (i_eligible && has_active_resonator) {
+            aw_weight_i_d = 0.5;
+            has_any_aw_weight = true;
+        } else if (i_eligible) {
+            aw_weight_i_d = 1.0;
+            has_any_aw_weight = true;
+        } else if (has_active_resonator) {
+            aw_weight_i_d = 0.0;
+            has_any_aw_weight = true;
+        }
+    }
+    const float aw_weight_i = (float)aw_weight_i_d;
+
+    /* Precompute fixed-dt anti-windup relaxation factor aw_alpha in double -> float. */
+    const bool aw_enabled =
+        (config->anti_windup_tracking_time_s > 0.0f) && has_any_aw_weight;
+    float aw_alpha = 0.0f;
+    if (aw_enabled && config->timing_mode == PIDR_TIMING_FIXED) {
+        if (config->anti_windup_mode == PIDR_AW_EULER_LEGACY) {
+            const double alpha_d = dt_d / (double)config->anti_windup_tracking_time_s;
+            if (!isfinite(alpha_d) || alpha_d > (double)FLT_MAX) {
+                return PIDR_ERR_NUMERIC;
+            }
+            aw_alpha = (float)alpha_d;
+        } else {
+            /* Exact -expm1(-1 / (fs * Tt)) matching esp_pr (9203077). */
+            const double alpha_d =
+                -expm1(-1.0 / ((double)config->sample_rate_hz *
+                               (double)config->anti_windup_tracking_time_s));
+            if (!isfinite(alpha_d)) {
+                return PIDR_ERR_NUMERIC;
+            }
+            aw_alpha = (float)alpha_d;
+        }
+        if (!isfinite(aw_alpha)) {
+            return PIDR_ERR_NUMERIC;
+        }
     }
 
     /* Pass 1b: compute & validate EVERY resonator + Jury check into temporary stack
@@ -248,7 +336,8 @@ pidr_err_t pidr_prepare(pidr_model_t *model,
     const double fs_d = (double)config->sample_rate_hz;
     for (size_t i = 0U; i < n; ++i) {
         const pidr_resonator_config_t *r = &config->resonators[i];
-        const double share = resonator_weight_share(config, r, gain_sum, explicit_sum);
+        const double share = resonator_weight_share(
+            config, r, gain_sum, explicit_max, explicit_sum_scaled);
         pidr_resonator_coeff_t tmp;
         const pidr_err_t err =
             compute_resonator_coeff(r, fs_d, share, &tmp, &phase_comp);
@@ -260,7 +349,8 @@ pidr_err_t pidr_prepare(pidr_model_t *model,
     /* Pass 2: all validations passed; write coefficients and commit *model atomically. */
     for (size_t i = 0U; i < n; ++i) {
         const pidr_resonator_config_t *r = &config->resonators[i];
-        const double share = resonator_weight_share(config, r, gain_sum, explicit_sum);
+        const double share = resonator_weight_share(
+            config, r, gain_sum, explicit_max, explicit_sum_scaled);
         bool unused_phase = false;
         (void)compute_resonator_coeff(r, fs_d, share, &coeffs_buf[i], &unused_phase);
     }
@@ -282,15 +372,17 @@ pidr_err_t pidr_prepare(pidr_model_t *model,
     next.output_min = config->output_min;
     next.output_max = config->output_max;
     next.anti_windup_tracking_time_s = config->anti_windup_tracking_time_s;
+    next.aw_alpha = aw_alpha;
+    next.aw_weight_i = aw_weight_i;
     next.maximum_dt_s = config->maximum_dt_s;
     next.derivative_source = config->derivative_source;
     next.timing_mode = config->timing_mode;
     next.anti_windup_mode = config->anti_windup_mode;
-    next.has_integral = (config->ki != 0.0f);
+    next.has_integral = i_eligible;
     next.has_derivative = (config->kd != 0.0f);
     next.has_resonators = (n > 0U && has_active_resonator);
     next.phase_compensated = phase_comp;
-    next.aw_enabled = (config->anti_windup_tracking_time_s > 0.0f);
+    next.aw_enabled = aw_enabled;
     next.exec_path = select_exec_path(config->kp != 0.0f,
                                       next.has_integral,
                                       next.has_derivative,

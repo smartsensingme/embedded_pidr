@@ -169,3 +169,12 @@ O `esp_pid` (`6f0e509`) difere em dois pontos independentes: (1) usa fator linea
 ### Fase 6D — Validação integrada, malha fechada e benchmarks
 - **Arquivos**: `tests/regression/test_phase6_aw_regression.c`, `tests/integration/test_phase6_closed_loop.c`, atualização de `benchmarks/generic/bench_pidr_host.c`.
 - **Testes e aceitação**: regressão contra composição `esp_pid + esp_pr + esp_anti_windup` (`ba7b730`) com AW ativo (com/sem fase, pesos iguais/desiguais), escalabilidade $> 16$ ressonadores (até 128) com AW ativo, simulações em malha fechada (1ª e 2ª ordem, perturbações harmônicas, saturação prolongada, reversão, tracking externo), testes numéricos prolongados e benchmarks funcionalmente equivalentes em Debug, Release e ASan/UBSan.
+
+
+---
+
+## 9. Validação da Implementação na Fase 6B (2026-12-04)
+
+- **Implementação concluída**: `src/pidr_prepare.c` (cálculo de `aw_alpha`, normalização hierárquica `AUTO` $\beta = 0{,}5$ e `EXPLICIT` com escala invariante em `double`, validação estrita de elegibilidade `ADR-013`), `src/pidr_anti_windup.c` (`pidr_aw_step_alpha`, `pidr_aw_apply_integral`, `pidr_aw_apply_resonators` com fast-path `correction == 0.0f` e caminhos com/sem fase em `fmaf`), e integração nos 3 caminhos de `src/pidr_update.c` (incluindo `PIDR_AW_EULER_LEGACY` isolado em `finish_pid_only_step()`).
+- **Medição real da identidade de distribuição em `float`**: em `test_phase6b_anti_windup` ($N=3$, com compensação de fase, ganhos $K_r \in \{100, 10, 1\}$ em 2 décadas, 178 passos saturados), mediu-se $\max|(\Delta I + \sum \Delta u_{R,j}) - \delta| = 8{,}494\times 10^{-6}$ e erro relativo máximo $3{,}891\times 10^{-4}$ (consistente com o piso de arredondamento de 1 ULP em estados de magnitude $\sim 30$).
+- **Interação entre `PIDR_AW_EULER_LEGACY` e tracking externo (`ADR-017` proposto)**: como o modo legado recompõe a saída na mesma amostra (podendo trazer `output` para dentro de $[u_{\min}, u_{\max}]$ quando $\Delta t / T_t > 1$), o residual $\Delta u_{ext} = u_{actual} - u_{sat}$ não preserva decomposição sem dupla correção. Propõe-se no `ADR-017` que `pidr_apply_tracking*()` na Fase 6C retorne `PIDR_ERR_UNSUPPORTED` quando `anti_windup_mode == PIDR_AW_EULER_LEGACY`.

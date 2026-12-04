@@ -167,6 +167,6 @@ Referências originais no mesmo host 64 bits: `esp_pid_t = 84 B`, `esp_pr_model_
 |---|---|---|---|
 | API Pública | `include/embedded_pidr.h` | **Implementado** | — |
 | Contratos Internos | `src/pidr_internal.h` | **Implementado** | — |
-| Preparação / Ciclo de Vida | `src/pidr_prepare.c`, `src/pidr_lifecycle.c`, `src/pidr_diagnostics.c` | **Implementado (PID + SOGI-Tustin)** | Flash (não relocados) |
-| Caminho Crítico RT | `src/pidr_pid_core.c`, `src/pidr_resonator_core.c`, `src/pidr_update.c` (unificado PIDR); `src/pidr_anti_windup.c` | **Implementado (PIDR) / Planejado (Fase 6 AW)** | IRAM (ESP-IDF) / ITCM (STM32H7) / CCM SRAM (STM32G474) / SRAM |
+| Preparação / Ciclo de Vida | `src/pidr_prepare.c`, `src/pidr_lifecycle.c`, `src/pidr_diagnostics.c` | **Implementado (PID + SOGI-Tustin + AW)** | Flash (não relocados) |
+| Caminho Crítico RT | `src/pidr_pid_core.c`, `src/pidr_resonator_core.c`, `src/pidr_anti_windup.c`, `src/pidr_update.c` | **Implementado (PIDR + AW interno Fase 6B; tracking externo Fase 6C)** | IRAM (ESP-IDF) / ITCM (STM32H7) / CCM SRAM (STM32G474) / SRAM |
 | Integração ESP-IDF / Zephyr | `esp_idf/linker.lf`, `Kconfig`, `zephyr/*` | *Planejado (Fases 8–9)* | Externa ao núcleo |

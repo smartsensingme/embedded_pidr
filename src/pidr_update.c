@@ -4,27 +4,84 @@
 
 static pidr_err_t finish_pid_only_step(pidr_controller_t *controller,
                                        const pidr_model_t *model,
-                                       const pidr_pid_step_t *step,
+                                       pidr_pid_step_t *step,
                                        float *output) {
     /* Global sum order for PID-only: (u_p + u_i) + u_d. */
-    const float requested = (step->u_p + step->u_i) + step->u_d;
+    float requested = (step->u_p + step->u_i) + step->u_d;
     if (!isfinite(requested)) {
         return PIDR_ERR_NUMERIC;
     }
 
-    const float applied =
+    float applied =
         pidr_clampf(requested, model->output_min, model->output_max);
-    const float sat_error = applied - requested;
+    float sat_error = applied - requested;
     if (!isfinite(sat_error)) {
         return PIDR_ERR_NUMERIC;
     }
 
-    /* Phase 6 integration point: centralized post-sample anti-windup will
-     * adjust final_integral before commit when sat_error != 0 and aw_enabled. */
-    const float final_integral = step->candidate_integral;
+    float final_integral = step->candidate_integral;
+    float correction = 0.0f;
+    float step_alpha = (model->timing_mode == PIDR_TIMING_FIXED &&
+                        model->aw_enabled && step->dt_valid)
+                           ? model->aw_alpha
+                           : 0.0f;
+
+    /* Fast-path: skip all AW math when unsaturated, AW disabled, or invalid dt. */
+    if (sat_error != 0.0f && model->aw_enabled && step->dt_valid) {
+        step_alpha = pidr_aw_step_alpha(model, step->step_dt_s, step->dt_valid);
+        if (!isfinite(step_alpha)) {
+            return PIDR_ERR_NUMERIC;
+        }
+
+        if (model->anti_windup_mode == PIDR_AW_EULER_LEGACY) {
+            /* ADR-014: exact esp_pid (6f0e509) legacy Euler + same-sample recomposition. */
+            correction =
+                (model->timing_mode == PIDR_TIMING_FIXED)
+                    ? (sat_error * step_alpha)
+                    : ((sat_error * step->step_dt_s) /
+                       model->anti_windup_tracking_time_s);
+            if (!isfinite(correction)) {
+                return PIDR_ERR_NUMERIC;
+            }
+            if (correction != 0.0f && model->aw_weight_i != 0.0f) {
+                final_integral =
+                    (model->aw_weight_i == 1.0f)
+                        ? (step->candidate_integral + correction)
+                        : fmaf(model->aw_weight_i, correction,
+                               step->candidate_integral);
+                if (!isfinite(final_integral)) {
+                    return PIDR_ERR_NUMERIC;
+                }
+            }
+            requested = (step->u_p + final_integral) + step->u_d;
+            if (!isfinite(requested)) {
+                return PIDR_ERR_NUMERIC;
+            }
+            applied =
+                pidr_clampf(requested, model->output_min, model->output_max);
+            sat_error = applied - requested;
+            if (!isfinite(sat_error)) {
+                return PIDR_ERR_NUMERIC;
+            }
+            step->u_i = final_integral;
+        } else {
+            /* Default ADR-002 exponential post-sample back-calculation (no output recomposition). */
+            correction = step_alpha * sat_error;
+            if (!isfinite(correction)) {
+                return PIDR_ERR_NUMERIC;
+            }
+            if (correction != 0.0f) {
+                const pidr_err_t aw_err = pidr_aw_apply_integral(
+                    model, step->candidate_integral, correction, &final_integral);
+                if (aw_err != PIDR_OK) {
+                    return aw_err;
+                }
+            }
+        }
+    }
 
     pidr_pid_commit(controller, step, final_integral, 0.0f,
-                    requested, applied, sat_error, 0.0f, 0.0f);
+                    requested, applied, sat_error, correction, step_alpha);
     *output = applied;
     return PIDR_OK;
 }
@@ -59,12 +116,20 @@ static pidr_err_t update_pr_only_path(pidr_controller_t *controller,
     const float applied =
         pidr_clampf(requested, model->output_min, model->output_max);
     const float sat_error = applied - requested;
-    if (!isfinite(sat_error)) {
+    const float correction = model->aw_alpha * sat_error;
+    if (!isfinite(sat_error) || !isfinite(correction)) {
         return PIDR_ERR_NUMERIC;
     }
 
-    /* Phase 6 integration point: centralized post-sample anti-windup will
-     * adjust workspace->candidate_states before commit when sat_error != 0. */
+    /* Mandatory fast-path: skip resonator AW loop completely when correction == 0.0f. */
+    if (correction != 0.0f) {
+        const pidr_err_t aw_err =
+            pidr_aw_apply_resonators(model, controller->workspace, correction);
+        if (aw_err != PIDR_OK) {
+            return aw_err;
+        }
+    }
+
     const pidr_pid_step_t step = {
         .error = error,
         .u_p = u_p,
@@ -81,7 +146,7 @@ static pidr_err_t update_pr_only_path(pidr_controller_t *controller,
 
     pidr_resonator_commit(controller, controller->workspace);
     pidr_pid_commit(controller, &step, 0.0f, resonant_total,
-                    requested, applied, sat_error, 0.0f, 0.0f);
+                    requested, applied, sat_error, correction, model->aw_alpha);
     *output = applied;
     return PIDR_OK;
 }
@@ -91,12 +156,7 @@ static pidr_err_t update_unified_pidr_path(pidr_controller_t *controller,
                                            float reference,
                                            float measurement,
                                            float *output) {
-    /* Unified PIDR path (IR, DR, PIR, PDR, IDR, PIDR):
-     * 1. Evaluate PID candidate states using untouched shared history.
-     * 2. Evaluate resonator candidate states using the SAME shared error and
-     *    the SAME untouched controller->previous_error.
-     * 3. Sum globally, saturate once, compute residual, validate all scalars.
-     * 4. Commit both PID and resonator states atomically. */
+    /* Unified PIDR path (IR, DR, PIR, PDR, IDR, PIDR). */
     pidr_pid_step_t step;
     const pidr_err_t pid_err =
         pidr_pid_eval_fixed(model, controller, reference, measurement, &step);
@@ -120,18 +180,29 @@ static pidr_err_t update_unified_pidr_path(pidr_controller_t *controller,
     const float applied =
         pidr_clampf(requested, model->output_min, model->output_max);
     const float sat_error = applied - requested;
-    if (!isfinite(sat_error)) {
+    const float correction = model->aw_alpha * sat_error;
+    if (!isfinite(sat_error) || !isfinite(correction)) {
         return PIDR_ERR_NUMERIC;
     }
 
-    /* Phase 6 integration point: centralized post-sample anti-windup will
-     * distribute aw_alpha * sat_error to final_integral and
-     * workspace->candidate_states before the atomic commit below. */
-    const float final_integral = step.candidate_integral;
+    float final_integral = step.candidate_integral;
+    /* Mandatory fast-path: skip integral and resonator AW when correction == 0.0f. */
+    if (correction != 0.0f) {
+        const pidr_err_t aw_i_err = pidr_aw_apply_integral(
+            model, step.candidate_integral, correction, &final_integral);
+        if (aw_i_err != PIDR_OK) {
+            return aw_i_err;
+        }
+        const pidr_err_t aw_r_err =
+            pidr_aw_apply_resonators(model, controller->workspace, correction);
+        if (aw_r_err != PIDR_OK) {
+            return aw_r_err;
+        }
+    }
 
     pidr_resonator_commit(controller, controller->workspace);
     pidr_pid_commit(controller, &step, final_integral, resonant_total,
-                    requested, applied, sat_error, 0.0f, 0.0f);
+                    requested, applied, sat_error, correction, model->aw_alpha);
     *output = applied;
     return PIDR_OK;
 }
@@ -153,8 +224,7 @@ pidr_err_t pidr_update(pidr_controller_t *controller,
         return PIDR_ERR_INVALID_STATE;
     }
 
-    /* Specialized fast path for pure P/I/D/PI/PD/ID/PID (N == 0):
-     * never touches resonator pointers, buffers, workspace, or loops. */
+    /* Specialized fast path for pure P/I/D/PI/PD/ID/PID (N == 0). */
     if (model->resonator_count == 0U) {
         pidr_pid_step_t step;
         const pidr_err_t err = pidr_pid_eval_fixed(
@@ -207,7 +277,7 @@ pidr_err_t pidr_update_variable_dt(pidr_controller_t *controller,
     return finish_pid_only_step(controller, model, &step, output);
 }
 
-/* External tracking application belongs to Phase 6 (ADR-008 contracts ready). */
+/* External tracking application belongs to Phase 6C (ADR-008/015). */
 pidr_err_t pidr_apply_tracking(pidr_controller_t *controller,
                                float actual_output) {
     (void)controller;

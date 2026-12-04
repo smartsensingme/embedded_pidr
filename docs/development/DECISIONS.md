@@ -184,40 +184,40 @@ Este arquivo mantém um histórico cumulativo e imutável das decisões arquitet
 ## ADR-012: Política Automática Hierárquica ($\beta = 0{,}5$) e Política Explícita de Pesos de Anti-Windup
 
 - **Data**: 2026-12-04
-- **Status**: **Proposta — Aguardando aprovação do responsável**
+- **Status**: **Aprovada e Implementada (Fase 6B)**
 - **Contexto**: Em controladores PIDR com $N$ ressonadores, a política uniforme $w_I = w_{R,j} = 1/(N+1)$ dilui o peso do integrador conforme $N$ cresce (nas simulações da Fase 6A com $N=7$, ISE degradou 5,1× e $\max|I|$ cresceu 3,7×).
-- **Decisão Proposta**:
+- **Decisão Adotada**:
   - `PIDR_AW_WEIGHTS_AUTO = 0`: distribuição **hierárquica** entre grupo integral e grupo ressonante:
     - Somente I ($K_i \neq 0$, sem ressonadores ativos): $w_I = 1$.
     - Somente R ($K_i = 0$, $\sum K_r > 0$): $w_{R,j} = K_{r,j} / \sum K_r$ (idêntico a `esp_pr` `9203077`).
     - I + R ativos: $w_I = \beta = 0{,}5$ e $w_{R,j} = (1 - \beta) K_{r,j} / \sum K_r$ (invariante a $N$ e equivalente à composição original `esp_pid + esp_pr + esp_anti_windup` 1:1).
-  - `PIDR_AW_WEIGHTS_EXPLICIT`: normaliza conjuntamente os pesos fornecidos entre ações elegíveis; peso `0.0f` exclui explicitamente o ramo; todos `0.0f` desabilitam correção sem fallback silencioso para `AUTO`.
-- **Justificativa**: Simulações da Fase 6A (`sim_phase6a_aw_policies.c`) comprovaram invariância de desempenho de $N=1$ a $N=7$ e paridade com a composição original.
+  - `PIDR_AW_WEIGHTS_EXPLICIT`: normaliza conjuntamente os pesos fornecidos entre ações elegíveis com escala invariante em `double`; peso `0.0f` exclui explicitamente o ramo; todos `0.0f` desabilitam correção sem fallback silencioso para `AUTO`.
+- **Justificativa**: Simulações da Fase 6A (`sim_phase6a_aw_policies.c`) e regressão da Fase 6B (`test_phase6b_aw_regression.c`) comprovaram invariância de desempenho e paridade com a composição original.
 
 ---
 
 ## ADR-013: Elegibilidade de Ramos e Exclusão de Ações com Ganho Zero
 
 - **Data**: 2026-12-04
-- **Status**: **Proposta — Aguardando aprovação do responsável**
-- **Decisão Proposta**: Apenas integrador com $K_i \neq 0$ e ressonadores com $K_{r,j} > 0$ são elegíveis para anti-windup (ramos com $K_{r,j} = 0$ recebem `track_p = track_q = 0`, conforme `esp_pr` `9203077`, evitando excitação espúria de ramos desabilitados). Em modo `PIDR_AW_WEIGHTS_EXPLICIT`, atribuir peso $> 0$ a ação inativa ($K_i = 0$ ou $K_{r,j} = 0$) retorna `PIDR_ERR_INVALID_ARG` (conforme `esp_anti_windup` `ba7b730`).
+- **Status**: **Aprovada e Implementada (Fase 6B)**
+- **Decisão Adotada**: Apenas integrador com $K_i \neq 0$ e ressonadores com $K_{r,j} > 0$ são elegíveis para anti-windup (ramos com $K_{r,j} = 0$ recebem `track_p = track_q = 0`, conforme `esp_pr` `9203077`, evitando excitação espúria de ramos desabilitados). Em modo `PIDR_AW_WEIGHTS_EXPLICIT`, atribuir peso $> 0$ a ação inativa ($K_i = 0$ ou $K_{r,j} = 0$) retorna `PIDR_ERR_INVALID_ARG` (conforme `esp_anti_windup` `ba7b730`).
 
 ---
 
 ## ADR-014: Escopo Completo do Modo Legado `PIDR_AW_EULER_LEGACY` (PID Puro)
 
 - **Data**: 2026-12-04
-- **Status**: **Proposta — Aguardando aprovação do responsável**
+- **Status**: **Aprovada e Implementada (Fase 6B)**
 - **Contexto**: Conforme `ADR-002`, o modo padrão é exponencial pós-amostra, porém `esp_pid` (`6f0e509`) usa coeficiente linear $dt_s / T_t$ **e** recomposição de `unsaturated_output`/`output` na mesma amostra.
-- **Decisão Proposta**: Quando explicitamente selecionado `PIDR_AW_EULER_LEGACY` (permitido apenas para `N == 0`), preservar **ambas** as características do `esp_pid` (coeficiente $dt_s / T_t$ + recomposição na mesma amostra), isolado estritamente em `finish_pid_only_step()` com zero impacto nos caminhos PR e PIDR.
+- **Decisão Adotada**: Quando explicitamente selecionado `PIDR_AW_EULER_LEGACY` (permitido apenas para `N == 0`; retorna `PIDR_ERR_UNSUPPORTED` se `N > 0`), preservar **ambas** as características do `esp_pid` (coeficiente $dt_s / T_t$ não clampado + recomposição na mesma amostra), isolado estritamente em `finish_pid_only_step()` com zero impacto nos caminhos PR e PIDR.
 
 ---
 
 ## ADR-015: Contrato de Casos de Borda e Retry do Tracking Externo
 
 - **Data**: 2026-12-04
-- **Status**: **Proposta — Aguardando aprovação do responsável**
-- **Decisão Proposta**: Em `pidr_apply_tracking()` e `pidr_apply_tracking_for_sample()`:
+- **Status**: **Aprovada (implementação prevista na Fase 6C)**
+- **Decisão Adotada**: Em `pidr_apply_tracking()` e `pidr_apply_tracking_for_sample()`:
   1. `actual_output` fora de `[output_min, output_max]` **não** é saturado automaticamente;
   2. Falhas (`NaN`/`Inf`, overflow, `sample_id` incorreto) preservam integralmente o estado da última atualização (incluindo AW interno já aplicado) e permitem **retry** com valor válido (proteção contra duplicação considera apenas chamadas concluídas com sucesso);
   3. Quando $T_t = 0$ ou `last_dt_valid == false` (`last_step_aw_alpha == 0.0f`), a chamada é aceita como no-op seguro (`tracking_applied = true`, `PIDR_OK`, zero mutação de estados).
@@ -227,5 +227,15 @@ Este arquivo mantém um histórico cumulativo e imutável das decisões arquitet
 ## ADR-016: Convenção de Diagnósticos Pré-Anti-Windup
 
 - **Data**: 2026-12-04
-- **Status**: **Proposta — Aguardando aprovação do responsável**
-- **Decisão Proposta**: Preservar em `pidr_diagnostics_t` (`proportional`, `integral`, `derivative`, `resonant_total`) e em `diag_resonator_outputs[]` as contribuições **anteriores** ao subpasso de anti-windup (alinhado ao `esp_pr` `9203077`), garantindo que a soma das contribuições diagnosticadas corresponda sempre a `unsaturated_output` ($v[k]$). Os estados corrigidos permanecem acessíveis em `controller->integral_state` e `controller->states[]`, sem aumento de `sizeof()`.
+- **Status**: **Aprovada e Implementada (Fase 6B)**
+- **Decisão Adotada**: Preservar em `pidr_diagnostics_t` (`proportional`, `integral`, `derivative`, `resonant_total`) e em `diag_resonator_outputs[]` as contribuições **anteriores** ao subpasso de anti-windup (alinhado ao `esp_pr` `9203077`), garantindo que a soma das contribuições diagnosticadas corresponda sempre a `unsaturated_output` ($v[k]$). Os estados corrigidos permanecem acessíveis em `controller->integral_state` e `controller->states[]`, sem aumento de `sizeof()`.
+
+---
+
+## ADR-017: Proibição de Tracking Externo no Modo Legado `PIDR_AW_EULER_LEGACY`
+
+- **Data**: 2026-12-04
+- **Status**: **Proposta — Aguardando aprovação do responsável (para Fase 6C)**
+- **Contexto**: Em `PIDR_AW_EULER_LEGACY` (`ADR-014`), o anti-windup interno aplica correção linear $\Delta t / T_t$ e **recompõe a saída na mesma amostra**, podendo trazer `output` para dentro dos limites quando $\Delta t / T_t > 1$. Consequentemente, o residual $\Delta u_{ext} = u_{actual} - u_{sat}$ perde a propriedade de decomposição ortogonal sobre $u_{sat}$ definida em `ADR-002`, gerando risco de dupla correção ou sobrecorreção se `pidr_apply_tracking*()` for combinado com o modo legado.
+- **Decisão Proposta**: Em `pidr_apply_tracking()` e `pidr_apply_tracking_for_sample()` (Fase 6C), retornar `PIDR_ERR_UNSUPPORTED` quando `model->anti_windup_mode == PIDR_AW_EULER_LEGACY` (preservando integralmente o estado do controlador). Aplicações que exigem tracking externo devem utilizar o modo padrão `PIDR_AW_EXPONENTIAL`.
+- **Justificativa**: Elimina ambiguidade matemática e qualquer possibilidade de dupla correção no modo legado, mantendo o contrato de residual exato restrito ao modo exponencial pós-amostra.

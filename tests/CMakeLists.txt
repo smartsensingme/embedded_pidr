@@ -185,3 +185,22 @@ target_link_libraries(sim_phase6a_aw_policies PRIVATE
     pidr_ref_models
     pidr_build_flags
 )
+
+# --- Phase 6B Centralized Internal Anti-Windup Unit & Regression Tests ---
+
+add_executable(test_phase6b_anti_windup "${CMAKE_CURRENT_SOURCE_DIR}/unit/test_phase6b_anti_windup.c")
+target_link_libraries(test_phase6b_anti_windup PRIVATE
+    embedded_pidr::embedded_pidr
+    pidr_build_flags
+    ${PIDR_MATH_LINK}
+)
+add_test(NAME test_phase6b_anti_windup COMMAND test_phase6b_anti_windup)
+
+add_executable(test_phase6b_aw_regression "${CMAKE_CURRENT_SOURCE_DIR}/regression/test_phase6b_aw_regression.c")
+target_link_libraries(test_phase6b_aw_regression PRIVATE
+    embedded_pidr::embedded_pidr
+    ref_esp_anti_windup
+    pidr_ref_models
+    pidr_build_flags
+)
+add_test(NAME test_phase6b_aw_regression COMMAND test_phase6b_aw_regression)

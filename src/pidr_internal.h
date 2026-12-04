@@ -120,4 +120,19 @@ pidr_err_t pidr_resonator_eval(const pidr_model_t *model,
 void pidr_resonator_commit(pidr_controller_t *controller,
                            const pidr_workspace_t *workspace);
 
+/* --- Centralized Anti-Windup Internal Contracts (src/pidr_anti_windup.c) --- */
+
+float pidr_aw_step_alpha(const pidr_model_t *model,
+                         float dt_s,
+                         bool dt_valid);
+
+pidr_err_t pidr_aw_apply_integral(const pidr_model_t *model,
+                                  float candidate_integral,
+                                  float correction,
+                                  float *out_integral);
+
+pidr_err_t pidr_aw_apply_resonators(const pidr_model_t *model,
+                                    pidr_workspace_t *workspace,
+                                    float correction);
+
 #endif /* PIDR_INTERNAL_H_ */

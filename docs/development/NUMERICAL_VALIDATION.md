@@ -133,3 +133,23 @@ Avaliação direta de $H_{\text{float}}(e^{j\omega_0 T_s})$ sobre os coeficiente
 | `100k_10Hz_Q10` | 0.00000% | 0.00001° | `1.197e-06` | 0.00002% | 0.00005° |
 | `100k_1Hz_Q5` | 0.00000% | 0.00000° | `4.555e-06` | 0.00019% | 0.00022° |
 | `100k_1Hz_Q5000_ss` ($\tau \approx 1591{,}5\text{ s}$) | 0.00000% | 0.00679° | `7.927e-06` | 0.00060% | 0.00019° |
+
+
+---
+
+## 7. Validação Numérica da Fase 6B — Anti-Windup Interno Centralizado (2026-12-04)
+
+Executada via `test_phase6b_anti_windup` e `test_phase6b_aw_regression` (20.527 verificações) em Release, Debug e ASan+UBSan:
+
+| Cenário de Regressão | Passos Saturados | Erro Máximo de Estado | Erro Máximo de Saída | Observação |
+|---|---:|---:|---:|---|
+| PR vs `esp_pr` (`9203077`), sem fase | 1.402 | `5.72e-06` | `4.77e-06` | `0 ULP` nos 8 coeficientes (`k1..track_q`) e `aw_alpha` |
+| PR vs `esp_pr` (`9203077`), com fase | 1.402 | `5.72e-06` | `7.15e-06` | `0 ULP` nos 8 coeficientes (`k1..track_q`) e `aw_alpha` |
+| PID `EULER_LEGACY` fixo vs `esp_pid` (`6f0e509`) | 800 | `1.43e-06` | `0.00e+00` | Preserva recomposição na mesma amostra |
+| PID `EULER_LEGACY` variável (incl. $\Delta t > T_t$) | 200 | `0 ULP` | `0 ULP` | Equivalência bit a bit com `esp_pid` |
+| PID `EXPONENTIAL` vs `esp_pid` | 200 | `5.08e-01` | — | Diferença esperada entre $1-e^{-T_s/T_t}$ e $T_s/T_t$ |
+| PIDR vs composição `1:1` (`AUTO`), sem fase | 1.387 | `I: 4.29e-06`, `R: 9.54e-06` | `9.06e-06` | vs `ref_pidr_double_t`: `1.29e-05` |
+| PIDR vs composição `1:1` (`AUTO`), com fase | 1.339 | `I: 3.81e-06`, `R: 1.14e-05` | `1.05e-05` | vs `ref_pidr_double_t`: `6.95e-06` |
+| PIDR vs composição `1:3` (`EXPLICIT`), sem fase | 1.370 | `I: 1.73e-06`, `R: 5.72e-06` | `4.29e-06` | vs `ref_pidr_double_t`: `6.92e-06` |
+| PIDR vs composição `1:3` (`EXPLICIT`), com fase | 1.316 | `I: 1.43e-06`, `R: 1.53e-05` | `7.15e-06` | vs `ref_pidr_double_t`: `7.24e-06` |
+| Identidade de distribuição em `float` ($N=3$, 2 décadas $K_r$) | 178 | $\max\|(\Delta I + \sum \Delta u_{R,j}) - \delta\| = 8{,}494\times 10^{-6}$ | rel `3.891e-04` | Limitado pelo piso de arredondamento ULP dos estados em `float` |

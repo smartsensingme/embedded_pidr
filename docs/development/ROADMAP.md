@@ -113,13 +113,13 @@ Legenda de status:
 **Critério de aceitação**: Fundamentação matemática completa, simulações reproduzíveis registradas, zero alterações no núcleo de produção, ADRs pendentes apresentados para aprovação.
 
 ### Fase 6B — Implementação do anti-windup interno centralizado
-**Status Geral**: Pendente (aguardando aprovação da Fase 6A e ADRs 012–016)
+**Status Geral**: Validado (aguardando aprovação do `ADR-017` e autorização para iniciar a Fase 6C)
 **Dependências**: Fase 6A
 
-- [ ] Implementar cálculo de `aw_alpha` em `double` e normalização global (`AUTO` hierárquica / `EXPLICIT`) em `src/pidr_prepare.c`
-- [ ] Criar `src/pidr_anti_windup.c` com correção do integrador, projeção ortogonal ressonante (`track_p`, `track_q`) e fast-path `if (correction == 0.0f)`
-- [ ] Integrar nos 3 caminhos especializados de `src/pidr_update.c` (incluindo modo legado Euler em PID puro se aprovado no `ADR-014`)
-- [ ] Validar regressão estrita contra `esp_pr` (`9203077`) com AW ativo, `esp_pid` (legado vs exponencial), pesos zero, $T_t=0$ e atomicidade sob Debug, Release e ASan/UBSan
+- [V] Implementar cálculo de `aw_alpha` em `double` e normalização global (`AUTO` hierárquica / `EXPLICIT` com escala invariante) em `src/pidr_prepare.c`
+- [V] Criar `src/pidr_anti_windup.c` com correção do integrador, projeção ortogonal ressonante (`track_p`, `track_q`) e fast-path `if (correction == 0.0f)`
+- [V] Integrar nos 3 caminhos especializados de `src/pidr_update.c` (incluindo modo legado Euler em PID puro conforme `ADR-014`)
+- [V] Validar regressão estrita contra `esp_pr` (`9203077`) com AW ativo, `esp_pid` (`6f0e509`, legado vs exponencial), composição `esp_pid + esp_pr + esp_anti_windup` (`ba7b730`), pesos zero, $T_t=0$ e atomicidade sob Debug, Release e ASan/UBSan
 
 **Critério de aceitação**: Anti-windup interno operacional nos 3 caminhos com zero regressão no fast-path não saturado, regressão estrita contra `esp_pr` com AW aprovada e zero falhas em ASan/UBSan.
 

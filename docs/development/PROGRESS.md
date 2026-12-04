@@ -386,3 +386,45 @@
 ### Commit
 
 - Registrado no commit da Fase 6A (ver `git log -n 1`).
+
+
+---
+
+## Sessão 9 — 2026-12-04 (Fase 6B — Implementação do anti-windup interno centralizado)
+
+- **Fase atual**: Fase 6B — Implementação do anti-windup interno centralizado (**Validada**)
+- **Objetivo da sessão**: Implementar integralmente o anti-windup interno centralizado no núcleo de produção (`src/pidr_prepare.c`, `src/pidr_anti_windup.c`, `src/pidr_update.c`) conforme `ADR-012`..`ADR-016` aprovados, com política automática hierárquica ($\beta = 0{,}5$), normalização explícita com escala invariante em `double`, fast-path `correction == 0.0f`, modo legado `PIDR_AW_EULER_LEGACY` isolado em PID puro, atomicidade transacional completa, regressão estrita contra `esp_pr`, `esp_pid` e composição `esp_pid + esp_pr + esp_anti_windup`, e benchmarks preliminares de overhead no host.
+
+### Arquivos Criados ou Modificados
+
+- `src/pidr_anti_windup.c` (criado — `pidr_aw_step_alpha`, `pidr_aw_apply_integral`, `pidr_aw_apply_resonators`)
+- `src/pidr_internal.h` (adicionados contratos internos de anti-windup)
+- `src/pidr_prepare.c` (implementados cálculo de `aw_alpha` em `double -> float`, `AUTO` hierárquica, `EXPLICIT` com escala invariante, elegibilidade estrita `ADR-013`, rejeição `PIDR_ERR_UNSUPPORTED` de `PIDR_AW_EULER_LEGACY` quando `N > 0`)
+- `src/pidr_update.c` (integrado AW interno centralizado nos 3 caminhos `finish_pid_only_step`, `update_pr_only_path`, `update_unified_pidr_path`, com fast-path `correction != 0.0f` e modo legado Euler isolado em `finish_pid_only_step`)
+- `CMakeLists.txt` e `tests/CMakeLists.txt` (adicionados `src/pidr_anti_windup.c`, `test_phase6b_anti_windup`, `test_phase6b_aw_regression`)
+- `tests/unit/test_phase6b_anti_windup.c` (criado — PID exp/legado, PR sem/com fase, PIR/PIDR hierárquico, `EXPLICIT` relativo/extremo/zero, `ADR-013`, $T_t$ extremo, `dt` inválido, atomicidade em prepare e em overflow de I e ressonadores `0, N/2, N-1`, escalabilidade `N=32/64`, medição da identidade de distribuição em `float`)
+- `tests/regression/test_phase6b_aw_regression.c` (criado — 20.527 verificações contra `esp_pr`, `esp_pid`, composição `esp_pid + esp_pr + esp_anti_windup` em pesos `1:1` e `1:3`, e `ref_pidr_double_t`)
+- `benchmarks/generic/bench_pidr_host.c` (adicionada seção Phase 6B Anti-Windup Overhead: `AW_off` vs `AW_unsat` vs `AW_sat` vs `Comp_sat`)
+- `docs/development/{DECISIONS,ANTI_WINDUP_DESIGN,ARCHITECTURE,ROADMAP,NUMERICAL_VALIDATION,PROGRESS}.md` (atualizados; adicionado `ADR-017` proposto para Fase 6C)
+
+### Resultados Reais dos Testes e Verificações
+
+- **Release (`build-host`, AppleClang 21.0.0, `-std=c99 -Wall -Wextra -Wpedantic`)**: **Aprovado** — 17/17 testes CTest aprovados em 0.56 s, zero warnings.
+- **Debug (`build-debug`)**: **Aprovado** — 17/17 testes CTest aprovados em 2.25 s.
+- **ASan + UBSan (`build-asan`)**: **Aprovado** — 17/17 testes CTest aprovados em 4.61 s, zero erros de memória ou UB.
+- **Suíte numérica prolongada (`build-long`, `PIDR_BUILD_LONG_TESTS=ON`)**: **Aprovado** — `test_numerical_precision` aprovado em 0.20 s.
+- **Auditoria estática (`include/`, `src/`)**: **Aprovado** — zero símbolos proibidos de framework/alocação dinâmica.
+- **Consumo de memória (`test_phase2_memory_lifecycle`)**: **Inalterado** (`sizeof(pidr_model_t)=112 B`, `sizeof(pidr_controller_t)=128 B`, `sizeof(pidr_workspace_t)=24 B`, `sizeof(pidr_resonator_coeff_t)=32 B`, `sizeof(pidr_resonator_state_t)=8 B`).
+- **Benchmark preliminar no host (Apple Silicon arm64, `-O3`, mediana de 5 ensaios — não extrapolar para MCUs)**:
+  - Fast-path não saturado (`AW_unsat` vs `AW_off`): `PID_N0` 9.49 vs 9.54 ns; `PIDR_N5_noph` 19.08 vs 19.08 ns; `PIDR_N64_ph` 113.87 vs 113.84 ns (**overhead ~0 ns**).
+  - Saturado (`AW_sat` vs composição `Comp_sat`): `PIDR_N1_noph` 18.06 vs 25.84 ns; `PIDR_N5_noph` 23.79 vs 33.59 ns; `PIDR_N5_phase` 28.30 vs 38.32 ns; `PIDR_N16_noph` 40.48 vs 52.30 ns; `PIDR_N16_ph` 63.89 vs 66.87 ns; `PIDR_N64_noph` 119.34 ns; `PIDR_N64_ph` 179.42 ns.
+
+### Limitações e Próximo Passo
+
+- `pidr_apply_tracking()` e `pidr_apply_tracking_for_sample()` ainda retornam `PIDR_ERR_UNSUPPORTED` (escopo exclusivo da Fase 6C).
+- Decisão pendente de aprovação antes da Fase 6C: **`ADR-017`** (rejeitar tracking externo com `PIDR_ERR_UNSUPPORTED` no modo legado `PIDR_AW_EULER_LEGACY`).
+- Aguardar aprovação da Fase 6B, do `ADR-017` e autorização explícita para iniciar a **Fase 6C — Implementação do tracking externo**.
+
+### Commit
+
+- Registrado no commit da Fase 6B (ver `git log -n 1`).

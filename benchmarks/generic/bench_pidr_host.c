@@ -201,6 +201,107 @@ static void bench_pr_pidr_case(size_t n, bool with_phase) {
     }
 }
 
+static void bench_aw_case(const char *label, size_t n, bool with_i, bool with_phase) {
+    enum { ITERS = 500000 };
+    static pidr_resonator_config_t pres[64];
+    static pidr_resonator_coeff_t c_off[64], c_on[64];
+    static pidr_resonator_state_t s_off[64], s_unsat[64], s_sat[64], ws_s[64];
+    static esp_pr_resonator_config_t eres[16];
+
+    for (size_t i = 0U; i < n; ++i) {
+        const float f = 60.0f * (float)(i + 1U);
+        const float ph = with_phase ? 0.2f : 0.0f;
+        pres[i] = (pidr_resonator_config_t){.frequency_hz = f, .kr = 20.0f, .damping_hz = 2.0f, .phase_lead_rad = ph};
+        if (i < 16U) {
+            eres[i] = (esp_pr_resonator_config_t){.frequency_hz = f, .kr = 20.0f, .damping_hz = 2.0f, .phase_lead_rad = ph};
+        }
+    }
+
+    const pidr_config_t cfg_off = {
+        .sample_rate_hz = 20000.0f, .kp = 1.0f, .ki = with_i ? 20.0f : 0.0f,
+        .kd = with_i ? 0.002f : 0.0f, .derivative_filter_tau_s = with_i ? 0.004f : 0.0f,
+        .output_min = -5.0f, .output_max = 5.0f, .anti_windup_tracking_time_s = 0.0f,
+        .resonators = (n > 0U) ? pres : NULL, .resonator_count = n,
+    };
+    pidr_config_t cfg_on = cfg_off;
+    cfg_on.anti_windup_tracking_time_s = 0.005f;
+
+    const pidr_model_storage_t ms_off = {c_off, n}, ms_on = {c_on, n};
+    const pidr_instance_storage_t is_off = {s_off, n, NULL, 0U};
+    const pidr_instance_storage_t is_unsat = {s_unsat, n, NULL, 0U};
+    const pidr_instance_storage_t is_sat = {s_sat, n, NULL, 0U};
+    pidr_workspace_t ws = {ws_s, NULL, n};
+
+    pidr_model_t m_off, m_on;
+    pidr_controller_t ctrl_off, ctrl_unsat, ctrl_sat;
+    pidr_prepare(&m_off, &cfg_off, (n > 0U) ? &ms_off : NULL);
+    pidr_prepare(&m_on, &cfg_on, (n > 0U) ? &ms_on : NULL);
+    pidr_init(&ctrl_off, &m_off, (n > 0U) ? &is_off : NULL, (n > 0U) ? &ws : NULL);
+    pidr_init(&ctrl_unsat, &m_on, (n > 0U) ? &is_unsat : NULL, (n > 0U) ? &ws : NULL);
+    pidr_init(&ctrl_sat, &m_on, (n > 0U) ? &is_sat : NULL, (n > 0U) ? &ws : NULL);
+
+    esp_pid_t ec_pid;
+    esp_pr_model_t em_pr;
+    esp_pr_t ec_pr;
+    esp_anti_windup_t ec_group;
+    const bool has_comp = (n > 0U && n <= 16U && with_i);
+    if (has_comp) {
+        const esp_pid_config_t epc = {
+            .ki = 20.0f, .kd = 0.002f, .derivative_filter_tau_s = 0.004f,
+            .output_min = -5.0f, .output_max = 5.0f, .tracking_mode = ESP_PID_TRACKING_EXTERNAL,
+        };
+        esp_pid_init(&ec_pid, &epc);
+        const esp_pr_config_t ecfg = {
+            .sample_rate_hz = 20000.0f, .kp = 1.0f, .output_min = -5.0f, .output_max = 5.0f,
+            .resonators = eres, .resonator_count = n, .tracking_mode = ESP_PR_TRACKING_EXTERNAL,
+        };
+        esp_pr_prepare(&em_pr, &ecfg);
+        esp_pr_init(&ec_pr, &em_pr);
+        const esp_anti_windup_participant_t parts[2] = {
+            {.kind = ESP_ANTI_WINDUP_PID, .controller.pid = &ec_pid, .weight = 1.0f},
+            {.kind = ESP_ANTI_WINDUP_PR, .controller.pr = &ec_pr, .weight = 1.0f},
+        };
+        const esp_anti_windup_config_t awc = {
+            .minimum = -5.0f, .maximum = 5.0f, .dt_s = 1.0f / 20000.0f,
+            .tracking_time_s = 0.005f, .participants = parts, .count = 2U,
+        };
+        esp_anti_windup_init(&ec_group, &awc);
+    }
+
+    double r_off[TRIALS], r_unsat[TRIALS], r_sat[TRIALS], r_comp[TRIALS] = {0};
+    volatile float sink = 0.0f;
+    float out = 0.0f;
+    for (int t = 0; t < TRIALS; ++t) {
+        double t0 = now_s();
+        for (int i = 0; i < ITERS; ++i) { pidr_update(&ctrl_off, 0.001f, 0.0f, &out); sink = out; }
+        r_off[t] = (now_s() - t0) * 1e9 / ITERS;
+
+        t0 = now_s();
+        for (int i = 0; i < ITERS; ++i) { pidr_update(&ctrl_unsat, 0.001f, 0.0f, &out); sink = out; }
+        r_unsat[t] = (now_s() - t0) * 1e9 / ITERS;
+
+        t0 = now_s();
+        for (int i = 0; i < ITERS; ++i) { pidr_update(&ctrl_sat, 20.0f, 0.0f, &out); sink = out; }
+        r_sat[t] = (now_s() - t0) * 1e9 / ITERS;
+
+        if (has_comp) {
+            esp_anti_windup_result_t awr;
+            t0 = now_s();
+            for (int i = 0; i < ITERS; ++i) { esp_anti_windup_update(&ec_group, 20.0f, 0.0f, &awr); sink = awr.applied; }
+            r_comp[t] = (now_s() - t0) * 1e9 / ITERS;
+        }
+    }
+    (void)sink;
+    sort_trials(r_off); sort_trials(r_unsat); sort_trials(r_sat); sort_trials(r_comp);
+    if (has_comp) {
+        printf("| %-14s | %6.2f ns | %6.2f ns | %6.2f ns | %6.2f ns |\n",
+               label, r_off[2], r_unsat[2], r_sat[2], r_comp[2]);
+    } else {
+        printf("| %-14s | %6.2f ns | %6.2f ns | %6.2f ns | %9s |\n",
+               label, r_off[2], r_unsat[2], r_sat[2], "N/A");
+    }
+}
+
 int main(void) {
     printf("=== Pure PID Benchmark (median [min..max] ns/iter, 5 trials) ===\n");
     printf("| Config         | esp_pid (ns)        | pidr_fix (ns)       | pidr_var (ns)       |\n");
@@ -216,5 +317,18 @@ int main(void) {
         bench_pr_pidr_case(ns[i], false);
         bench_pr_pidr_case(ns[i], true);
     }
+
+    printf("\n=== Phase 6B Anti-Windup Overhead (median ns/iter, 5 trials) ===\n");
+    printf("| Case           | AW_off    | AW_unsat  | AW_sat    | Comp_sat  |\n");
+    bench_aw_case("PID_N0",        0U,  true,  false);
+    bench_aw_case("PR_N5_noph",    5U,  false, false);
+    bench_aw_case("PR_N5_phase",   5U,  false, true);
+    bench_aw_case("PIDR_N1_noph",  1U,  true,  false);
+    bench_aw_case("PIDR_N5_noph",  5U,  true,  false);
+    bench_aw_case("PIDR_N5_phase", 5U,  true,  true);
+    bench_aw_case("PIDR_N16_noph", 16U, true,  false);
+    bench_aw_case("PIDR_N16_ph",   16U, true,  true);
+    bench_aw_case("PIDR_N64_noph", 64U, true,  false);
+    bench_aw_case("PIDR_N64_ph",   64U, true,  true);
     return 0;
 }
