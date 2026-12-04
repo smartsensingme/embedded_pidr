@@ -225,7 +225,7 @@ static int test_atomicity_sample_id_shared_model_and_unsupported(void) {
     CHECK(pidr_reset(&ctrl_a) == PIDR_OK);
     CHECK(pidr_get_sample_id(&ctrl_a) == 0U && ctrl_a.integral_state == 0.0f);
 
-    /* Resonator model is still unsupported in Phase 3 update without state mutation */
+    /* Variable-dt update on a resonator model must be rejected without state mutation */
     const pidr_resonator_config_t r1[1] = {
         {.frequency_hz = 60.0f, .kr = 50.0f, .damping_hz = 2.0f}
     };
@@ -242,7 +242,8 @@ static int test_atomicity_sample_id_shared_model_and_unsupported(void) {
     CHECK(pidr_init(&pr_ctrl, &pr_model, &is, &ws) == PIDR_OK);
     const pidr_controller_t pr_snap = pr_ctrl;
     out = 55.0f;
-    CHECK(pidr_update(&pr_ctrl, 1.0f, 0.0f, &out) == PIDR_ERR_UNSUPPORTED);
+    CHECK(pidr_update_variable_dt(&pr_ctrl, 1.0f, 0.0f, 0.001f, &out) ==
+          PIDR_ERR_UNSUPPORTED);
     CHECK(memcmp(&pr_ctrl, &pr_snap, sizeof(pr_ctrl)) == 0 && out == 55.0f);
     return 0;
 }

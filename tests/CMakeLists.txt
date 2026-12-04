@@ -149,3 +149,30 @@ target_link_libraries(test_phase4_pr_regression PRIVATE
     pidr_build_flags
 )
 add_test(NAME test_phase4_pr_regression COMMAND test_phase4_pr_regression)
+
+# --- Phase 5 Unit, Superposition & Composed PIDR Regression Tests ---
+
+add_executable(test_phase5_pidr_unification "${CMAKE_CURRENT_SOURCE_DIR}/unit/test_phase5_pidr_unification.c")
+target_link_libraries(test_phase5_pidr_unification PRIVATE
+    embedded_pidr::embedded_pidr
+    pidr_ref_models
+    pidr_build_flags
+)
+add_test(NAME test_phase5_pidr_unification COMMAND test_phase5_pidr_unification)
+
+add_executable(test_phase5_pidr_regression "${CMAKE_CURRENT_SOURCE_DIR}/regression/test_phase5_pidr_regression.c")
+target_link_libraries(test_phase5_pidr_regression PRIVATE
+    embedded_pidr::embedded_pidr
+    ref_esp_anti_windup
+    pidr_build_flags
+)
+add_test(NAME test_phase5_pidr_regression COMMAND test_phase5_pidr_regression)
+
+# --- Reproducible Host Benchmark (built on demand, not registered in fast CTest) ---
+
+add_executable(bench_pidr_host "${CMAKE_SOURCE_DIR}/benchmarks/generic/bench_pidr_host.c")
+target_link_libraries(bench_pidr_host PRIVATE
+    embedded_pidr::embedded_pidr
+    ref_esp_anti_windup
+    pidr_build_flags
+)

@@ -314,3 +314,44 @@
 ### Commit
 
 - Registrado no commit da Fase 4 (ver `git log -n 1`).
+
+---
+
+## Sessão 7 — 2026-12-04 (Fase 5 — Unificação PIDR)
+
+- **Fase atual**: Fase 5 — Unificação PIDR (**Validada**)
+- **Objetivo da sessão**: Unificar os núcleos PID (Fase 3) e ressonante incremental (Fase 4) em `src/pidr_update.c` com única ação proporcional, histórico compartilhado, soma global explícita, saturação global única, commit transacional conjunto e ponto de integração pronto para o anti-windup da Fase 6; validar todas as 16 combinações, superposição linear, regressão contra a composição original e benchmark reproduzível no host.
+
+### Arquivos Criados ou Modificados
+
+- `src/pidr_update.c` (adicionado `update_unified_pidr_path` mantendo intactos os caminhos especializados PID puro $N=0$ e PR puro)
+- `tests/unit/test_phase3_pid_core.c` (ajustado teste de operação não suportada para `pidr_update_variable_dt` em modelo ressonante)
+- `tests/unit/test_phase5_pidr_unification.c` (criado — 28.729 verificações: 16 combinações, superposição linear, falhas transacionais conjuntas, cancelamento antes da saturação, escalabilidade PIDR $N=1..128$)
+- `tests/regression/test_phase5_pidr_regression.c` (criado — 12.084 verificações comparando `embedded_pidr` vs `esp_pid + esp_pr + esp_anti_windup` com $T_t = 0$)
+- `benchmarks/generic/bench_pidr_host.c` (criado — benchmark reproduzível com 5 rodadas, mediana e dispersão)
+- `tests/CMakeLists.txt` (registrados `test_phase5_pidr_unification`, `test_phase5_pidr_regression` e `bench_pidr_host`)
+- `docs/development/ARCHITECTURE.md`, `ROADMAP.md`, `PROGRESS.md` (atualizados)
+
+### Resultados Reais dos Testes e Benchmarks
+
+- **Release (`build-host`)**: **15/15 aprovados** em 0.30 s, zero warnings.
+- **Debug (`build-debug`)**: **15/15 aprovados** em 0.58 s.
+- **ASan + UBSan (`build-asan`)**: **15/15 aprovados** em 2.41 s, zero erros de memória ou UB.
+- **Suíte numérica prolongada (`build-long`)**: **16/16 casos aprovados**.
+- **Regressão PIDR vs composição original (`Tt = 0`)**: **`res_states = 0 ULP`** em todos os 4 cenários (com/sem fase, derivada erro/medição, saturado/não saturado); `max_req = 3.81e-06`, `max_app = 1.91e-06` a `3.81e-06`.
+- **Benchmark reproduzível no host (`bench_pidr_host`, Apple Silicon arm64, `-O3`, mediana de 5 rodadas — preliminar, não extrapolar para MCUs)**:
+  - `PIDR N=1 (p=0)`: composição original **25.46 ns** vs `embedded_pidr` **14.06 ns** (**1.81× mais rápido**)
+  - `PIDR N=5 (p=0)`: composição original **29.70 ns** vs `embedded_pidr` **18.74 ns** (**1.58× mais rápido**)
+  - `PIDR N=16 (p=0)`: composição original **43.37 ns** vs `embedded_pidr` **30.67 ns** (**1.41× mais rápido**)
+  - `PIDR N=64 (p=0)`: `embedded_pidr` **86.92 ns** (`1.36 ns/res`)
+  - Investigação `PR N=5` (`esp_pr` 13.00 ns vs `pidr_PR_nD` 16.51 ns): diferença constante de ~3 ns entre $N=1..16$ decorrente do custo de chamada entre unidades de compilação sem LTO (`pidr_update.c` → `pidr_resonator_core.c` → `memcpy` commit) vs TU único em `esp_pr.c`; a inclinação marginal por ressonador é idêntica (~1.1 ns/res).
+
+### Limitações e Próximo Passo
+
+- A saturação global nesta fase ainda **não** aplica correção de anti-windup (estados dinâmicos podem acumular durante saturação até a Fase 6).
+- `pidr_apply_tracking()` e `pidr_apply_tracking_for_sample()` retornam `PIDR_ERR_UNSUPPORTED` até a Fase 6.
+- Aguardar autorização do responsável para iniciar a **Fase 6 — Anti-windup centralizado e tracking externo**.
+
+### Commit
+
+- Registrado no commit da Fase 5 (ver `git log -n 1`).

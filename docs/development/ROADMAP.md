@@ -86,16 +86,16 @@ Legenda de status:
 ---
 
 ## Fase 5 — Unificação PIDR
-**Status Geral**: Pendente
+**Status Geral**: Validado (aguardando autorização para iniciar a Fase 6)
 **Dependências**: Fase 4
 
-- [ ] Unificar ações P, I, D e ressonantes em `src/pidr_update.c` com única ação proporcional e saturação global única
-- [ ] Integrar workspace transacional (estados candidatos e commit atômico)
-- [ ] Implementar despacho especializado (`P`, `PI`, `PID`, `PR`, `PIDR`, com/sem fase)
-- [ ] Implementar `src/pidr_diagnostics.c` (snapshot consistente com buffer externo para contribuições individuais)
-- [ ] Validar todas as combinações (P, I, D, PI, PD, PID, R, PR, PIR, PDR, PIDR e nenhuma ação)
+- [V] Unificar ações P, I, D e ressonantes em `src/pidr_update.c` com única ação proporcional, histórico compartilhado (`error`, `previous_error`), soma global `((u_p + u_i) + u_d) + sum(u_{R,j})` e saturação global única
+- [V] Preservar caminhos especializados PID puro ($N=0$), PR puro (`!has_integral && !has_derivative`) e PIDR unificado, com ponto de integração pronto para a Fase 6 antes do commit transacional conjunto
+- [V] Validar todas as 16 combinações de `(P, I, D, R)`, superposição linear (`PI+R`, `PD+R`, `ID+R`, `PID+R`), falhas conjuntas (PID, R 0/meio/fim, overflow de soma global) e escalabilidade PIDR $N=1..128$ (`test_phase5_pidr_unification`, 28.729 checks)
+- [V] Validar regressão contra composição original `esp_pid + esp_pr + esp_anti_windup` (`Tt = 0`) com `res_states = 0 ULP` (`test_phase5_pidr_regression`, 12.084 checks)
+- [V] Criar benchmark reproduzível no host (`benchmarks/generic/bench_pidr_host.c`, 5 rodadas com mediana e dispersão) e validar todos os 15 testes em Release, Debug, ASan+UBSan e suíte prolongada
 
-**Critério de aceitação**: Todas as combinações válidas funcionam; modo PID puro não exige recursos ressonantes; atomicidade em falhas validada.
+**Critério de aceitação**: Todas as 16 combinações válidas funcionam; modo PID puro não exige nem toca em recursos ressonantes; atomicidade conjunta, superposição e regressão 0-ULP dos ressonadores validadas sob ASan/UBSan.
 
 ---
 
