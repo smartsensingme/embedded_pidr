@@ -38,10 +38,13 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang|AppleClang")
     endif()
 endif()
 
-# Portable C99 production library (Phase 2: lifecycle, memory contracts, diagnostics)
+# Portable C99 production library (Phase 3: lifecycle, prepare, diagnostics, PID core)
 add_library(embedded_pidr STATIC
+    src/pidr_prepare.c
     src/pidr_lifecycle.c
     src/pidr_diagnostics.c
+    src/pidr_pid_core.c
+    src/pidr_update.c
 )
 add_library(embedded_pidr::embedded_pidr ALIAS embedded_pidr)
 target_include_directories(embedded_pidr PUBLIC

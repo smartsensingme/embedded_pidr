@@ -58,16 +58,16 @@ Legenda de status:
 ---
 
 ## Fase 3 — Núcleo PID portátil
-**Status Geral**: Pendente
+**Status Geral**: Validado (aguardando autorização para iniciar a Fase 4)
 **Dependências**: Fase 2
 
-- [ ] Implementar `src/pidr_pid_core.c` (P, I, D, filtro derivativo de 1ª ordem, derivada sobre erro e sobre medição)
-- [ ] Implementar modo de intervalo fixo (coeficientes pré-calculados em `pidr_prepare.c`)
-- [ ] Implementar modo de intervalo variável (`pidr_update_variable_dt`) com proteção `maximum_dt_s` e retenção de estado
-- [ ] Implementar caminhos especializados P, PI, PD/PID sem tocar em recursos ressonantes
-- [ ] Validar contra vetores de regressão do `esp_pid`
+- [V] Separar `src/pidr_prepare.c` (Flash) com pré-cálculo em `double -> float` dos coeficientes PID de intervalo fixo (`dt_s`, `ki_dt`, `kd_signed`, `derivative_alpha`) mantendo atomicidade em dois passos (`ADR-007`)
+- [V] Implementar `src/pidr_pid_core.c` (`pidr_pid_eval_fixed`, `pidr_pid_eval_variable_dt`, `pidr_pid_commit`) desacoplado da saturação global e pronto para futura integração PIDR/anti-windup
+- [V] Implementar `src/pidr_update.c` (`pidr_update`, `pidr_update_variable_dt`) com caminhos especializados P/PI/PID sem tocar em recursos ressonantes, proteção `maximum_dt_s`, retenção de estado e garantias transacionais
+- [V] Implementar e executar testes unitários (`test_phase3_pid_core`, 208 checks) e regressão contra `esp_pid` (`test_phase3_pid_regression`, 32.444 checks) em Debug, Release e ASan+UBSan
+- [V] Realizar verificação de disassembly (`zero fdiv`, `zero double`, `zero libm` em `pidr_pid_eval_fixed`) e avaliação preliminar de desempenho no host
 
-**Critério de aceitação**: Núcleo PID compila em C99 estrito e passa em todos os testes unitários e de regressão contra `esp_pid`.
+**Critério de aceitação**: Núcleo PID compila em C99 estrito, passa em todos os testes unitários e de regressão contra `esp_pid` (`6f0e509`) sob Debug, Release e ASan/UBSan, com zero dependências proibidas no núcleo.
 
 ---
 

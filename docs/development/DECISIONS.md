@@ -165,3 +165,16 @@ Este arquivo mantém um histórico cumulativo e imutável das decisões arquitet
   1. Tornar `diag_resonator_outputs` (em `pidr_instance_storage_t`) e `candidate_outputs` (em `pidr_workspace_t`) **opcionais** mesmo quando $N > 0$: passar `NULL` economiza $4N$ bytes por instância e $4N$ bytes no workspace. Os diagnósticos escalares (`pidr_diagnostics_t`, 48 B) permanecem sempre consistentes e disponíveis (incluindo os campos necessários ao tracking externo).
   2. Selecionar uma enumeração `pidr_exec_path_t` (`NONE`, `P`, `PI`, `PID`, `PR_NO_PHASE`, `PR_PHASE`, `PIDR_NO_PHASE`, `PIDR_PHASE`) uma única vez em `pidr_prepare()`, usando `switch` direto sobre funções `static inline` / unidades de compilação dedicadas (sem ponteiros de função indiretos no caminho crítico e sem duplicação de algoritmos).
 - **Justificativa**: Reduz consumo de RAM sem sacrificar consistência de snapshots e oferece despacho previsível e amigável ao inlining do compilador.
+
+---
+
+## ADR-011: Contrato Explícito de Modo de Pesos de Anti-Windup (`AUTO` vs `EXPLICIT`)
+
+- **Data**: 2026-12-04
+- **Status**: **Aprovada / Definida na API (implementação matemática de distribuição na Fase 6)**
+- **Contexto**: Em C99, campos omitidos em inicializadores designados (`pidr_config_t cfg = { .kp = 1.0f, .ki = 5.0f, ... };`) são zerados implicitamente. Sem um seletor explícito, não é possível distinguir entre um peso omitido (`0.0f` por omissão) e um ramo deliberadamente excluído do anti-windup (`0.0f` intencional).
+- **Decisão Adotada**: Manter o enum `pidr_aw_weight_mode_t` em `pidr_config_t`:
+  - `PIDR_AW_WEIGHTS_AUTO = 0` (padrão por zero-inicialização): atribui pesos automáticos documentados entre ações dinâmicas habilitadas (PID puro: $w_I = 1$; PR puro: $w_j = K_{r,j}/\sum K_r$ compatível com `esp_pr`; PIDR: política padrão a ser formalizada e validada na Fase 6).
+  - `PIDR_AW_WEIGHTS_EXPLICIT`: utiliza exatamente `aw_weight_i` e `resonators[j].aw_weight` fornecidos pela aplicação, normalizados na preparação; peso `0.0f` exclui explicitamente o ramo da correção e todos os pesos `0.0f` desabilitam correção mantendo a saturação global.
+- **Justificativa**: Garante ergonomia sem armadilhas de zero-inicialização em C99, preservando controle total para aplicações avançadas.
+- **Limitações**: A política matemática definitiva de distribuição automática para PIDR (I + R simultâneos) será validada experimentalmente em malha fechada na Fase 6.

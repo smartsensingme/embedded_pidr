@@ -226,3 +226,50 @@
 ### Commit
 
 - Registrado no commit da Fase 2 (ver `git log -n 1`).
+
+---
+
+## Sessão 5 — 2026-12-04 (Fase 3 — Núcleo PID portátil)
+
+- **Fase atual**: Fase 3 — Núcleo PID portátil (**Validada**)
+- **Objetivo da sessão**: Implementar o núcleo PID portátil desacoplado da coordenação global (`src/pidr_pid_core.c`), separar preparação (`src/pidr_prepare.c`) com pré-cálculo em `double -> float` para intervalo fixo, implementar `pidr_update()` e `pidr_update_variable_dt()` (`src/pidr_update.c`) com caminhos especializados P/PI/PID e proteção `maximum_dt_s`, e validar via testes unitários, regressão contra `esp_pid` (`6f0e509`), sanitizers, disassembly e benchmark preliminar no host.
+
+### Arquivos Criados ou Modificados
+
+- `include/embedded_pidr.h` (substituído `kd_inv_dt` por `kd_signed` em `pidr_model_t` e adicionado `last_step_dt_s` em `pidr_controller_t` — `sizeof` inalterados: 112 B e 128 B)
+- `src/pidr_internal.h` (adicionados `pidr_pid_step_t`, `pidr_clampf()`, `pidr_next_sample_id()` e contratos internos do núcleo PID)
+- `src/pidr_prepare.c` (criado — preparação em dois passos com pré-cálculo PID em `double -> float` e `pidr_make_harmonics`)
+- `src/pidr_lifecycle.c` (atualizado — focado em validação, init, attach_workspace, reset, invalidate, sample_id)
+- `src/pidr_pid_core.c` (criado — `pidr_pid_eval_fixed`, `pidr_pid_eval_variable_dt`, `pidr_pid_commit`)
+- `src/pidr_update.c` (criado — `pidr_update`, `pidr_update_variable_dt` com saturação global provisória sem AW, e placeholders `PIDR_ERR_UNSUPPORTED` para tracking/ressonadores)
+- `CMakeLists.txt` e `tests/CMakeLists.txt` (atualizados com novas unidades e testes da Fase 3)
+- `tests/unit/test_phase3_pid_core.c` (criado — 208 verificações)
+- `tests/regression/test_phase3_pid_regression.c` (criado — 32.444 verificações comparando `esp_pid` vs `embedded_pidr` fixo e variável)
+- `docs/development/DECISIONS.md` (adicionado `ADR-011`)
+- `docs/development/ARCHITECTURE.md`, `ROADMAP.md`, `PROGRESS.md` (atualizados)
+
+### Resultados Reais dos Testes e Verificações
+
+- **Release (`build-host`, AppleClang 21.0.0, `-std=c99 -Wall -Wextra -Wpedantic`)**: **Aprovado** — 11/11 testes CTest aprovados em 1.19 s, zero warnings.
+- **Debug (`build-debug`)**: **Aprovado** — 11/11 testes aprovados em 0.97 s.
+- **ASan + UBSan (`build-asan`)**: **Aprovado** — 11/11 testes aprovados em 2.68 s, zero erros de memória ou UB.
+- **Regressão vs `esp_pid` (`6f0e509`)**:
+  - `P_only` e `PI_only`: `0.00e+00` (bit a bit) em ambos os modos fixo e variável.
+  - `truly_variable_dt` (com intervalos inválidos e hold): `0.00e+00` (bit a bit).
+  - `PD_err_tau0`, `PID_err_filt`, `PID_meas_filt`: `0.00e+00` no modo variável; `1.43e-6` a `7.63e-6` no modo fixo (devido à multiplicação por `sample_rate_hz = 1000.0f` exato vs divisão por `0.001f` arredondado do `esp_pid`).
+- **Disassembly (`objdump -d` em `pidr_pid_eval_fixed`)**: zero `fdiv`, zero conversões `double`, zero chamadas externas/`libm`, zero código ressonante.
+- **Benchmark preliminar no host (10M iterações, Apple Silicon arm64, `-O3` — não extrapolar para MCUs)**:
+  - `P_only`: `esp_pid` 12.78 ns vs `pidr_fix` 7.93 ns (`1.61x`)
+  - `PI_only`: `esp_pid` 11.81 ns vs `pidr_fix` 8.61 ns (`1.37x`)
+  - `PID_err_filt`: `esp_pid` 14.15 ns vs `pidr_fix` 9.46 ns (`1.50x`)
+  - `PID_meas_filt`: `esp_pid` 12.38 ns vs `pidr_fix` 10.42 ns (`1.19x`)
+
+### Limitações e Próximo Passo
+
+- Ressonadores (`resonator_count > 0`) retornam `PIDR_ERR_UNSUPPORTED` em `pidr_update` (Fases 4–5).
+- Anti-windup centralizado e `pidr_apply_tracking*` pertencem à Fase 6.
+- Aguardar autorização do responsável para iniciar a **Fase 4 — Núcleo ressonante portátil**.
+
+### Commit
+
+- Registrado no commit da Fase 3 (ver `git log -n 1`).

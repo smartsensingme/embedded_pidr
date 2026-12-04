@@ -217,7 +217,7 @@ typedef struct {
     float ki;
     float ki_dt;
     float kd;
-    float kd_inv_dt;
+    float kd_signed;
     float derivative_filter_tau_s;
     float derivative_alpha;
     float output_min;
@@ -274,6 +274,7 @@ typedef struct {
     float filtered_derivative;
     float previous_error;
     float previous_measurement;
+    float last_step_dt_s;
     float last_step_aw_alpha;
     /* Latest committed scalar diagnostics */
     pidr_diagnostics_t diagnostics;

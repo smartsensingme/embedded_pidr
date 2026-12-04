@@ -116,3 +116,17 @@ add_test(NAME test_phase2_memory_lifecycle COMMAND test_phase2_memory_lifecycle)
 add_executable(test_cpp_compat "${CMAKE_CURRENT_SOURCE_DIR}/unit/test_cpp_compat.cpp")
 target_link_libraries(test_cpp_compat PRIVATE embedded_pidr::embedded_pidr pidr_build_flags)
 add_test(NAME test_cpp_compat COMMAND test_cpp_compat)
+
+# --- Phase 3 Unit & Regression Tests (Portable PID Core vs esp_pid) ---
+
+add_executable(test_phase3_pid_core "${CMAKE_CURRENT_SOURCE_DIR}/unit/test_phase3_pid_core.c")
+target_link_libraries(test_phase3_pid_core PRIVATE embedded_pidr::embedded_pidr pidr_build_flags)
+add_test(NAME test_phase3_pid_core COMMAND test_phase3_pid_core)
+
+add_executable(test_phase3_pid_regression "${CMAKE_CURRENT_SOURCE_DIR}/regression/test_phase3_pid_regression.c")
+target_link_libraries(test_phase3_pid_regression PRIVATE
+    embedded_pidr::embedded_pidr
+    ref_esp_pid
+    pidr_build_flags
+)
+add_test(NAME test_phase3_pid_regression COMMAND test_phase3_pid_regression)
