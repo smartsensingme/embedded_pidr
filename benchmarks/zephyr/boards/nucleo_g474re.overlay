@@ -13,6 +13,6 @@
 		compatible = "zephyr,memory-region", "mmio-sram";
 		reg = <0x10000000 DT_SIZE_K(32)>;
 		zephyr,memory-region = "CCM";
-		zephyr,memory-region-flags = "rwx";
+		/* Omit zephyr,memory-region-flags (Zephyr 4.0+ only) for Zephyr 3.7 LTS compatibility. */
 	};
 };
