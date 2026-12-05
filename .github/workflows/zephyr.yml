@@ -65,12 +65,14 @@ jobs:
             --mr "${{ matrix.zephyr_ref }}" /tmp/zephyr-ws
           cd /tmp/zephyr-ws
           west config manifest.group-filter -- -optional
+          ALL_PROJECTS="$(west list -f '{name}')"
           PROJECTS=""
           for proj in cmsis cmsis_6 hal_stm32 picolibc; do
-            if west list -f '{name}' | grep -qx "${proj}"; then
+            if printf '%s\n' "${ALL_PROJECTS}" | grep -Fx "${proj}" >/dev/null; then
               PROJECTS="${PROJECTS} ${proj}"
             fi
           done
+          echo "Updating Zephyr projects:${PROJECTS}"
           west update --narrow -o=--depth=1 ${PROJECTS}
 
       - name: Build Zephyr example and audit ELF/MAP
@@ -87,6 +89,10 @@ jobs:
           if [ -n "${{ matrix.extra_conf }}" ]; then
             EXTRA_ARGS+=("-DEXTRA_CONF_FILE=${{ matrix.extra_conf }}")
           fi
+          VERIFY_ARGS=()
+          if [ "${{ matrix.expect_region }}" != "FLASH" ]; then
+            VERIFY_ARGS+=("--expect-get-sample-id-relocated")
+          fi
           BUILD_DIR="/tmp/build-zephyr-${{ matrix.board }}-${{ matrix.mode }}"
           west build -p always -b "${{ matrix.board }}" -d "${BUILD_DIR}" \
             "${GITHUB_WORKSPACE}/examples/zephyr/${{ matrix.example }}" -- \
@@ -98,7 +104,8 @@ jobs:
             --linker-cmd "${BUILD_DIR}/zephyr/linker.cmd" \
             --toolchain-prefix "${ZEPHYR_SDK_INSTALL_DIR}/arm-zephyr-eabi/bin/arm-zephyr-eabi-" \
             --expect-region "${{ matrix.expect_region }}" \
-            --expect-fma
+            --expect-fma \
+            "${VERIFY_ARGS[@]}"
 
       - name: Negative safety test (AUTO relocation on non-TCM board must fail)
         if: matrix.board == 'nucleo_f446ze'
