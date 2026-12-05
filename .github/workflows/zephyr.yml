@@ -59,26 +59,34 @@ jobs:
       - name: Initialize minimal Zephyr workspace (STM32 HAL + CMSIS)
         shell: bash
         run: |
+          unset ZEPHYR_BASE
           mkdir -p /tmp/zephyr-ws
           west init -m https://github.com/zephyrproject-rtos/zephyr \
             --mr "${{ matrix.zephyr_ref }}" /tmp/zephyr-ws
           cd /tmp/zephyr-ws
           west config manifest.group-filter -- -optional
-          west update --narrow -o=--depth=1 cmsis cmsis_6 hal_stm32 picolibc
+          PROJECTS=""
+          for proj in cmsis cmsis_6 hal_stm32 picolibc; do
+            if west list -f '{name}' | grep -qx "${proj}"; then
+              PROJECTS="${PROJECTS} ${proj}"
+            fi
+          done
+          west update --narrow -o=--depth=1 ${PROJECTS}
 
       - name: Build Zephyr example and audit ELF/MAP
         shell: bash
         run: |
+          export ZEPHYR_BASE=/tmp/zephyr-ws/zephyr
           cd /tmp/zephyr-ws
-          EXTRA_ARGS=""
+          EXTRA_ARGS=()
           if [ -n "${{ matrix.extra_conf }}" ]; then
-            EXTRA_ARGS="-DEXTRA_CONF_FILE=${{ matrix.extra_conf }}"
+            EXTRA_ARGS+=("-DEXTRA_CONF_FILE=${{ matrix.extra_conf }}")
           fi
           BUILD_DIR="/tmp/build-zephyr-${{ matrix.board }}-${{ matrix.mode }}"
           west build -p always -b "${{ matrix.board }}" -d "${BUILD_DIR}" \
             "${GITHUB_WORKSPACE}/examples/zephyr/${{ matrix.example }}" -- \
             -DZEPHYR_EXTRA_MODULES="${GITHUB_WORKSPACE}" \
-            ${EXTRA_ARGS}
+            "${EXTRA_ARGS[@]}"
           python3 "${GITHUB_WORKSPACE}/scripts/verify_zephyr_elf.py" \
             --elf "${BUILD_DIR}/zephyr/zephyr.elf" \
             --map "${BUILD_DIR}/zephyr/zephyr.map" \
@@ -91,6 +99,7 @@ jobs:
         if: matrix.board == 'nucleo_f446ze'
         shell: bash
         run: |
+          export ZEPHYR_BASE=/tmp/zephyr-ws/zephyr
           cd /tmp/zephyr-ws
           if west build -p always -b nucleo_f446ze -d /tmp/build-neg \
             "${GITHUB_WORKSPACE}/examples/zephyr/pid_basic" -- \
