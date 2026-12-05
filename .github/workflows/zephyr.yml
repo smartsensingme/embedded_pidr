@@ -77,6 +77,11 @@ jobs:
         shell: bash
         run: |
           export ZEPHYR_BASE=/tmp/zephyr-ws/zephyr
+          export ZEPHYR_SDK_INSTALL_DIR="/opt/toolchains/zephyr-sdk-${ZSDK_VERSION}"
+          if [ ! -d "${ZEPHYR_SDK_INSTALL_DIR}" ]; then
+            ZEPHYR_SDK_INSTALL_DIR="$(find /opt/toolchains -maxdepth 1 -type d -name 'zephyr-sdk-*' | head -n 1)"
+            export ZEPHYR_SDK_INSTALL_DIR
+          fi
           cd /tmp/zephyr-ws
           EXTRA_ARGS=()
           if [ -n "${{ matrix.extra_conf }}" ]; then
@@ -100,6 +105,11 @@ jobs:
         shell: bash
         run: |
           export ZEPHYR_BASE=/tmp/zephyr-ws/zephyr
+          export ZEPHYR_SDK_INSTALL_DIR="/opt/toolchains/zephyr-sdk-${ZSDK_VERSION}"
+          if [ ! -d "${ZEPHYR_SDK_INSTALL_DIR}" ]; then
+            ZEPHYR_SDK_INSTALL_DIR="$(find /opt/toolchains -maxdepth 1 -type d -name 'zephyr-sdk-*' | head -n 1)"
+            export ZEPHYR_SDK_INSTALL_DIR
+          fi
           cd /tmp/zephyr-ws
           if west build -p always -b nucleo_f446ze -d /tmp/build-neg \
             "${GITHUB_WORKSPACE}/examples/zephyr/pid_basic" -- \
