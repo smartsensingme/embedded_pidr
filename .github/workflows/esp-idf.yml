@@ -63,7 +63,7 @@ jobs:
             mode: iram
             expect_flag: --expect-iram
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Build ESP-IDF example and audit ELF/MAP
         shell: bash

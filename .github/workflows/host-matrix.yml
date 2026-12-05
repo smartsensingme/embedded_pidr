@@ -15,7 +15,7 @@ jobs:
     name: Core C99 Independence & Python Checks
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Verify zero forbidden framework/attribute tokens in core
         run: |
@@ -76,7 +76,7 @@ jobs:
             sanitizers: "OFF"
             long_tests: "ON"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install toolchain dependencies
         run: |

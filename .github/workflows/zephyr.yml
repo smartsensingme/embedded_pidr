@@ -16,6 +16,7 @@ jobs:
     runs-on: ubuntu-24.04
     container:
       image: ghcr.io/zephyrproject-rtos/zephyr-build:v0.27.4
+      options: --user root
     strategy:
       fail-fast: false
       matrix:
@@ -53,7 +54,7 @@ jobs:
             extra_conf: ""
             expect_region: FLASH
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Initialize minimal Zephyr workspace (STM32 HAL + CMSIS)
         shell: bash
