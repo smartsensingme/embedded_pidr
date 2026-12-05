@@ -1,0 +1,27 @@
+menu "embedded_pidr Benchmark Configuration"
+
+    config PIDR_BENCH_EXEC_CRITICAL
+        bool "Wrap individual latency samples in short critical section"
+        default n
+        help
+            When enabled, each individual pidr_update() measurement is wrapped
+            in portENTER_CRITICAL/portEXIT_CRITICAL (a few microseconds per call)
+            to separate interrupt/preemption jitter from baseline execution cycles.
+            Interrupts are never disabled across multi-call loops.
+
+    config PIDR_BENCH_RUN_VALIDATION
+        bool "Run embedded numerical validation suite before benchmarks"
+        default y
+
+    config PIDR_BENCH_RUN_PERF
+        bool "Run CSV performance benchmark suite"
+        default y
+
+    config PIDR_BENCH_FORCE_O3
+        bool "Append -O3 optimization flag to embedded_pidr benchmark build"
+        default n
+        help
+            ESP-IDF Kconfig provides -O2 (PERF), -Os (SIZE), and -Og (DEBUG).
+            Enable this option to evaluate -O3 without -ffast-math or -Ofast.
+
+endmenu

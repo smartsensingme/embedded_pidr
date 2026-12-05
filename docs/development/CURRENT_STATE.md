@@ -3,10 +3,10 @@
 > **Documento de continuidade entre sessões.** Ler obrigatoriamente no início e atualizar ao final de toda sessão de trabalho (ver `AGENTS.md`).
 
 - **Última atualização**: 2026-12-04
-- **Última fase concluída**: **Fase 9 — Integração nativa com Zephyr RTOS** *(Validada em compilação, linkedição e auditoria ELF/MAP; execução em hardware físico pendente por ausência de placa conectada)*
-- **Próxima fase pendente**: **Fase 10 — Benchmarks em microcontroladores e otimização final** *(aguardando aprovação da Fase 9 e autorização explícita)*
-- **Commit base anterior (Fase 8)**: `ab6ff6cd2c87aca39486c32ff803bffd542e9f74`
-- **Commit da Fase 9**: ver `git log -n 1` após conclusão desta sessão.
+- **Última fase concluída**: **Fase 10A — Infraestrutura de benchmarks embarcados** *(Validada no host, em 24/24 CTest Release+ASan/UBSan, em 7/7 builds+auditorias ELF/MAP ESP-IDF v6.0 e em 7/7 builds+auditorias ELF/MAP Zephyr 4.4.99; execução física em MCU pendente para a Fase 10B)*
+- **Próxima fase pendente**: **Fase 10B — Medições físicas em microcontroladores, análise comparativa e otimizações** *(aguardando disponibilidade de hardware físico e aprovação da Fase 10A)*
+- **Commit base anterior (Fase 9)**: `ce00501291baec5d689c5cc6ca687d874d55b784`
+- **Commit da Fase 10A**: ver `git log -n 1` após conclusão desta sessão.
 
 ---
 
@@ -29,13 +29,15 @@
 
 ## 3. Funcionalidades Implementadas e Validadas
 
-- **Núcleo portátil C99 (`include/embedded_pidr.h`, `src/*.c`)**: congelado desde a Fase 7 (`0` bytes alterados nas Fases 8 e 9), `0` warnings sob flags estritas, `0` símbolos proibidos.
-- **Build CMake genérico**: biblioteca estática e compartilhada (`BUILD_SHARED_LIBS`), target `embedded_pidr::embedded_pidr`, C99 e C++17 sem `.references/`, **23/23 CTest** aprovados em Release e ASan+UBSan.
-- **Integração nativa ESP-IDF (Fase 8, `ESP_IDF_INTEGRATION.md`)**: `CMakeLists.txt` dual, `idf_component.yml` (`idf: ">=5.0"`), `Kconfig` (`CONFIG_EMBEDDED_PIDR_IN_IRAM=n`), `esp_idf/linker.lf`, exemplos em `examples/esp_idf/`, auditoria `scripts/verify_esp_idf_elf.py` aprovada em 15/15 builds ESP-IDF v6.0 (revalidada em `esp32` IRAM na Fase 9).
-- **Integração nativa Zephyr RTOS (Fase 9, `ZEPHYR_INTEGRATION.md`)**:
-  - `zephyr/{module.yml,Kconfig,CMakeLists.txt}` (`CONFIG_EMBEDDED_PIDR_RELOCATE=n` padrão; `AUTO` ITCM→CCM executável e `MANUAL` validado; `NOKEEP` + `FILTER ".*pidr_get_sample_id"`; versão mínima proposta `>= 3.7 LTS`, testada em `4.4.99`).
-  - Exemplos em `examples/zephyr/{pid_basic,pidr_multiresonant,pidr_relocation}` com overlays `nucleo_g474re.overlay` (`sram0` 96 KiB + `ccm0@0x10000000` 32 KiB) e `nucleo_h743zi.overlay` (`chosen { zephyr,itcm = &itcm; }`).
-  - Auditoria `scripts/verify_zephyr_elf.py` aprovada em **9/9 configurações** (`nucleo_g474re`, `nucleo_h743zi`, `nucleo_f446ze`), **7/7 testes negativos** rejeitados com `FATAL_ERROR`, **18× `vfma.f32`** em hardware, pilha estática (`pidr_update` máx. `132 B`), `sizeof(pidr_model_t) = 84 B` (ARM AAPCS short enums).
+- **Núcleo portátil C99 (`include/embedded_pidr.h`, `src/*.c`)**: congelado desde a Fase 7 (`0` bytes alterados nas Fases 8, 9 e 10A), `0` warnings sob flags estritas, `0` símbolos proibidos.
+- **Build CMake genérico**: biblioteca estática e compartilhada (`BUILD_SHARED_LIBS`), target `embedded_pidr::embedded_pidr`, C99 e C++17 sem `.references/`, **24/24 CTest** aprovados em Release e ASan+UBSan (incluindo `test_phase10a_bench_validation` com `2.453/2.453` checks).
+- **Integração nativa ESP-IDF (Fase 8, `ESP_IDF_INTEGRATION.md`)**: `CMakeLists.txt` dual, `idf_component.yml` (`idf: ">=5.0"`), `Kconfig` (`CONFIG_EMBEDDED_PIDR_IN_IRAM=n`), `esp_idf/linker.lf`, exemplos em `examples/esp_idf/`, auditoria `scripts/verify_esp_idf_elf.py` aprovada.
+- **Integração nativa Zephyr RTOS (Fase 9, `ZEPHYR_INTEGRATION.md`)**: `zephyr/{module.yml,Kconfig,CMakeLists.txt}`, exemplos em `examples/zephyr/`, overlays STM32G474/H743, `scripts/verify_zephyr_elf.py`.
+- **Infraestrutura de benchmarks embarcados (Fase 10A, `BENCHMARK_INFRASTRUCTURE.md`)**:
+  - Núcleo compartilhado `benchmarks/common/` (46 casos padronizados `N=0..128`, 10 casos de comparação com originais fixados, verificação de caminhos em runtime, hash FNV-1a dos coeficientes `float`, validação numérica embarcada `V1..V9`, CSV de 43 colunas).
+  - Runners `benchmarks/generic/bench_generic_runner.c`, `benchmarks/esp_idf/` (7/7 builds+ELF/MAP PASS em `esp32`, `esp32s3`, `esp32p4`, Flash/IRAM, `-O2`/`-O3`/`-Os`, originais) e `benchmarks/zephyr/` (7/7 builds+ELF/MAP validados em `nucleo_g474re` Flash/CCM/LTO e `nucleo_h743zi` Flash/ITCM/DTCM).
+  - Script `scripts/analyze_benchmarks.py` validado (`--strict`, 56/56 linhas host).
+  - Investigação ABI `sizeof(pidr_model_t)`: diferença `84 B` (Zephyr ARM) vs `96 B` (ESP-IDF Xtensa/RISC-V) comprovadamente causada por `-fshort-enums` (4 enums × 3 B), não por hardware ARM vs RISC-V.
 
 ---
 
@@ -77,10 +79,8 @@ python3 scripts/verify_zephyr_elf.py \
 
 ---
 
-## 6. Plano e Critérios de Aceitação da Próxima Fase (Fase 10 — Benchmarks Embarcados)
+## 6. Plano e Critérios de Aceitação da Próxima Fase (Fase 10B — Medições Físicas e Otimizações)
 
-1. **Alvos**: ESP32, ESP32-S3, ESP32-P4 (ESP-IDF, contador de ciclos CPU) e STM32G474, STM32H743 (Zephyr, `DWT->CYCCNT`), mantendo o harness genérico de host (`benchmarks/generic/`).
-2. **Matriz de memória**: Flash vs IRAM (ESP32/S3/P4); Flash vs CCM SRAM (STM32G474); Flash vs ITCM+SRAM vs ITCM+DTCM (STM32H743).
-3. **Cenários separados**: operação não saturada, saturação (AW interno), tracking externo, compensação de fase (off/on), escalando $N \in \{0, 1, 3, 5, 16\}$ e comparando vs `esp_pid`/`esp_pr`/`esp_anti_windup` onde aplicável.
-4. **Métricas**: ciclos de CPU (mediana, média, máximo, jitter), ciclos/tempo por ressonador, pilha, Flash/RAM, efeito de `-O2`/`-O3`/`-Os` e LTO (quando suportado).
-5. **Critério de aceitação**: harnesses `benchmarks/esp_idf/` e `benchmarks/zephyr/` compiláveis e auditáveis (com execução física registrada quando hardware estiver conectado, ou explicitamente pendente se ausente), zero regressões numéricas ou de portabilidade C99.
+1. **Execução física e captura CSV**: executar `benchmarks/esp_idf/` em ESP32, ESP32-S3, ESP32-P4 (Flash vs IRAM, `-O2`/`-O3`/`-Os`/`-Og`, com/sem originais) e `benchmarks/zephyr/` em STM32G474 (Flash vs CCM vs Flash+LTO) e STM32H743 (Flash+SRAM vs ITCM+SRAM vs ITCM+DTCM).
+2. **Validação embarcada e equivalência de coeficientes**: verificar `V1..V9 = PASS` e comparar `# COEFF_DIGEST` / `coeff_hash` via `scripts/analyze_benchmarks.py --strict`.
+3. **Experimentos de otimização fundamentados em medições físicas**: avaliar `pidr_resonator_commit()` (`memcpy` em Flash nos STM32), impacto de exclusão de código ressonante em PID puro e opções de compilação — aplicando alterações no núcleo apenas se comprovadamente benéficas e com regressão completa.

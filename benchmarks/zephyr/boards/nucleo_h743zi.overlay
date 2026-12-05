@@ -1,0 +1,11 @@
+/*
+ * SPDX-License-Identifier: MIT
+ * STM32H743ZI (NUCLEO-H743ZI) Devicetree overlay enabling chosen zephyr,itcm
+ * so soc_m7.c initializes 64-bit ITCM ECC on reset before relocation copy.
+ */
+
+/ {
+	chosen {
+		zephyr,itcm = &itcm;
+	};
+};

@@ -187,15 +187,23 @@ Legenda de status:
 
 ---
 
-## Fase 10 — Benchmarks em microcontroladores e otimização final
-**Status Geral**: Pendente
+## Fase 10 — Benchmarks em microcontroladores e otimização final (Subdividida em 10A e 10B)
 **Dependências**: Fases 8 e 9
 
-- [ ] Implementar benchmarks reproduzíveis (`benchmarks/generic`, `benchmarks/esp_idf`, `benchmarks/zephyr`) usando `DWT->CYCCNT` (STM32) e contador de ciclos ESP32
-- [ ] Comparar PID, PR e PIDR contra os três componentes originais e entre regiões de memória (Flash, SRAM, CCM, ITCM, IRAM)
-- [ ] Corrigir eventuais regressões de desempenho sem violar precisão numérica (reexecutando testes de regressão)
+### Fase 10A — Infraestrutura de benchmarks embarcados
+**Status Geral**: Validado em host, compilação cruzada e auditoria ELF/MAP (execução física em MCU reservada à Fase 10B; aguardando aprovação)
 
-**Critério de aceitação**: Benchmarks disponíveis e resultados medidos (ou pendência de hardware físico explicitamente registrada).
+- [V] Criar núcleo compartilhado C99 sem `malloc` em `benchmarks/common/` (46 casos padronizados `N=0..128`, 10 casos de comparação com originais fixados, motor estatístico média/mediana/min/max/stddev/P95/P99/jitter + throughput, verificação de caminhos, hash de coeficientes, suíte embarcada `V1..V9` com 2.453 verificações e CSV de 43 colunas)
+- [V] Criar runners `benchmarks/generic/bench_generic_runner.c`, `benchmarks/esp_idf/` (`esp_cpu_get_cycle_count()`, Core 0, `DRAM_ATTR`, presets Flash/IRAM/`-O2`/`-O3`/`-Os`/`-Og`/originais) e `benchmarks/zephyr/` (`DWT->CYCCNT` com LAR Cortex-M7, overlays STM32G474 CCM e STM32H743 ITCM/DTCM, presets `-O2`/`-O3`/`-Os`/`-Og`/LTO-Flash)
+- [V] Criar e validar `scripts/analyze_benchmarks.py` (`--strict`, auditoria de `coeff_hash` e geração de tabelas Markdown), investigar causa ABI de `sizeof(pidr_model_t)` (`-fshort-enums`) e auditar 7/7 builds ESP-IDF + 7/7 builds Zephyr + 24/24 CTest (Release e ASan+UBSan) com zero alterações em `include/`/`src/`
+
+### Fase 10B — Medições físicas, análise comparativa e otimizações
+**Status Geral**: Pendente (aguardando disponibilidade de hardware físico e aprovação da Fase 10A)
+
+- [ ] Executar fisicamente os benchmarks e a validação embarcada (`V1..V9`) em ESP32, ESP32-S3, ESP32-P4, STM32G474 e STM32H743 e consolidar resultados CSV via `scripts/analyze_benchmarks.py`
+- [ ] Avaliar com medições físicas as oportunidades preparadas (`memcpy` em `pidr_resonator_commit` nos STM32, exclusão de código ressonante em PID puro, LTO/flags) e aplicar somente otimizações comprovadas com regressão numérica completa
+
+**Critério de aceitação**: Infraestrutura reproduzível validada na 10A e medições físicas/otimizações comprovadas na 10B sem regressão numérica ou de portabilidade C99.
 
 ---
 

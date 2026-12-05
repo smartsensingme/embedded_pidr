@@ -262,3 +262,29 @@ target_link_libraries(test_phase7_portability_numerical PRIVATE
     ${PIDR_MATH_LINK}
 )
 add_test(NAME test_phase7_portability_numerical COMMAND test_phase7_portability_numerical)
+
+# --- Phase 10A Shared Benchmark & Embedded Validation Infrastructure (Host Runner) ---
+
+add_executable(bench_generic_runner
+    "${CMAKE_SOURCE_DIR}/benchmarks/generic/bench_generic_runner.c"
+    "${CMAKE_SOURCE_DIR}/benchmarks/common/pidr_bench_stats.c"
+    "${CMAKE_SOURCE_DIR}/benchmarks/common/pidr_bench_cases.c"
+    "${CMAKE_SOURCE_DIR}/benchmarks/common/pidr_bench_validation.c"
+    "${CMAKE_SOURCE_DIR}/benchmarks/common/pidr_bench_orig_compare.c"
+)
+target_include_directories(bench_generic_runner PRIVATE
+    "${CMAKE_SOURCE_DIR}/benchmarks/common"
+)
+target_compile_definitions(bench_generic_runner PRIVATE
+    PIDR_BENCH_HAS_ORIGINALS=1
+    PIDR_BENCH_COMPILER_STR="${CMAKE_C_COMPILER_ID}_${CMAKE_C_COMPILER_VERSION}"
+    PIDR_BENCH_OPT_STR="${CMAKE_BUILD_TYPE}"
+    PIDR_BENCH_LTO_STR="off"
+)
+target_link_libraries(bench_generic_runner PRIVATE
+    embedded_pidr::embedded_pidr
+    ref_esp_anti_windup
+    pidr_build_flags
+    ${PIDR_MATH_LINK}
+)
+add_test(NAME test_phase10a_bench_validation COMMAND bench_generic_runner --validate-only)

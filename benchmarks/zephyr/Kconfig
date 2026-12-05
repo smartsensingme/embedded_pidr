@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: MIT
+
+source "Kconfig.zephyr"
+
+menu "embedded_pidr Zephyr Benchmark Configuration"
+
+config PIDR_BENCH_DATA_DTCM
+	bool "Place benchmark controller/resonator static buffers in DTCM (STM32H7)"
+	default n
+	help
+	  Places static benchmark model, controller, coefficients, states,
+	  and workspace buffers in __dtcm_bss_section on targets with DTCM
+	  (e.g., STM32H743).
+
+config PIDR_BENCH_EXEC_CRITICAL
+	bool "Wrap individual latency samples in short irq_lock()/irq_unlock()"
+	default n
+	help
+	  Wraps each single pidr_update() measurement in irq_lock()/irq_unlock()
+	  to separate interrupt/preemption jitter from baseline CPU cycles.
+	  Never disables interrupts across multi-call loops.
+
+config PIDR_BENCH_RUN_VALIDATION
+	bool "Run embedded numerical validation suite before performance benchmarks"
+	default y
+
+config PIDR_BENCH_RUN_PERF
+	bool "Run CSV performance benchmark suite"
+	default y
+
+config PIDR_BENCH_FORCE_O3
+	bool "Apply -O3 optimization to benchmark and embedded_pidr library"
+	default n
+	help
+	  Evaluates -O3 without -ffast-math or -Ofast.
+
+endmenu

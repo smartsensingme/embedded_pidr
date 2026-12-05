@@ -649,3 +649,39 @@
 ### Commit
 
 - Registrado no commit da Fase 9 (ver `git log -n 1`).
+
+
+---
+
+## Sessão 15 — 2026-12-04 (Fase 10A — Infraestrutura de benchmarks embarcados)
+
+- **Fase atual**: Fase 10A — Infraestrutura de benchmarks embarcados (**Validada em host, compilação cruzada e auditoria ELF/MAP**; execução física em MCU reservada à Fase 10B)
+- **Objetivo da sessão**: Construir a infraestrutura completa e compartilhada de benchmarks embarcados e validação numérica (`benchmarks/{common,generic,esp_idf,zephyr}` + `scripts/analyze_benchmarks.py`), preservar integralmente `include/` e `src/` em ISO C99, investigar empiricamente a diferença ABI de `sizeof(pidr_model_t)`, compilar e auditar via ELF/MAP as matrizes ESP-IDF v6.0 e Zephyr 4.4.99 e documentar o protocolo de otimizações para a Fase 10B.
+
+### Arquivos Criados ou Modificados
+
+- `include/*`, `src/*`: **0 arquivos modificados** (`git diff ce00501 -- include/ src/` vazio).
+- `benchmarks/common/pidr_bench_common.h`, `pidr_bench_stats.c`, `pidr_bench_cases.c`, `pidr_bench_validation.c`, `pidr_bench_orig_compare.c` (criados — núcleo C99 portátil sem `malloc`, 46 casos padronizados `N=0..128`, 10 casos de comparação com originais fixados, verificação de caminhos em runtime, hash FNV-1a dos coeficientes, validação `V1..V9` com 2.453 verificações, CSV de 43 colunas).
+- `benchmarks/generic/bench_generic_runner.c` e `tests/CMakeLists.txt` (criado runner unificado no host + teste `test_phase10a_bench_validation`).
+- `benchmarks/esp_idf/` (`CMakeLists.txt`, `sdkconfig*.defaults`, `main/{CMakeLists.txt,Kconfig.projbuild,main.c}`) — `esp_cpu_get_cycle_count()`, Core 0, `DRAM_ATTR`, presets Flash/IRAM/`-O2`/`-O3`/`-Os`/`-Og`/critical e comparação opcional com `.references/`.
+- `benchmarks/zephyr/` (`CMakeLists.txt`, `Kconfig`, `prj*.conf`, `boards/{nucleo_g474re,nucleo_h743zi}.overlay`, `src/main.c`) — `DWT->CYCCNT` com desbloqueio `LAR` no Cortex-M7, `__dtcm_bss_section`, presets Flash/CCM/ITCM/DTCM/`-O2`/`-O3`/`-Os`/`-Og`/LTO-Flash.
+- `scripts/analyze_benchmarks.py` (criado — parser/validador CSV `--strict`, auditor de `coeff_hash` e gerador de tabelas Markdown).
+- `docs/development/BENCHMARK_INFRASTRUCTURE.md` (criado) e `docs/development/{CURRENT_STATE,ROADMAP,PROGRESS}.md` (atualizados).
+
+### Resultados Reais dos Testes e Auditorias
+
+- **Host CTest (AppleClang 21.0.0, Release e ASan+UBSan)**: **24/24 testes aprovados** (incluindo `test_phase10a_bench_validation`: `2.453/2.453` checks PASS, `worst_abs = 7.698e-06`, `worst_norm = 9.357e-07`, `coeff_digest = 0x52bd540d`).
+- **Runner host completo + `scripts/analyze_benchmarks.py --strict`**: **Aprovado** — `56/56` linhas CSV válidas (`46` `embedded_pidr` + `10` originais), `path_verified == 1` em 100% dos casos, aprovado também sob ASan+UBSan.
+- **Matriz ESP-IDF v6.0 (7/7 builds + `verify_esp_idf_elf.py`)**: **Aprovado** (`esp32-flash-o2`, `esp32-iram-o2`, `esp32-iram-o3-orig`, `esp32s3-flash-o2`, `esp32s3-iram-o2`, `esp32p4-flash-os`, `esp32p4-iram-o2` — 100% `VERIFICATION PASSED`, 18–19× HW FMA).
+- **Matriz Zephyr 4.4.99 (7/7 builds + `verify_zephyr_elf.py`/ELF `nm`)**: **Aprovado** (`g474-flash-o2`, `g474-ccm-o2`, `g474-ccm-o3`, `g474-flash-lto`, `h743-flash-o2`, `h743-itcm-sram`, `h743-itcm-dtcm` com todos os 7 buffers de benchmark `9.956 B` confirmados em `DTCM` `0x20000000..0x200026e3` e `18× vfma.f32`).
+- **Investigação ABI `sizeof(pidr_model_t)`**: confirmado empiricamente que `84 B` (Zephyr ARM) vs `96 B` (ESP-IDF Xtensa/RISC-V) resulta exclusivamente de `-fshort-enums` (`-fno-short-enums` em ARM produz `96 B`; `-fshort-enums` em RISC-V produz `84 B`).
+- **Execução em hardware físico (ESP32/S3/P4 e STM32G474/H743)**: *Não executado / reservado à Fase 10B* (nenhuma placa conectada; zero valores de desempenho fabricados).
+
+### Limitações e Próximo Passo
+
+- Medições físicas em hardware real, comparação empírica de `coeff_hash` entre MCUs e avaliação experimental das otimizações pertencem à **Fase 10B**.
+- Aguardar aprovação da **Fase 10A** e disponibilidade de hardware para iniciar a **Fase 10B**.
+
+### Commit
+
+- Registrado no commit da Fase 10A (ver `git log -n 1`).

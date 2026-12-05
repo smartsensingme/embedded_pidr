@@ -1,0 +1,18 @@
+/*
+ * SPDX-License-Identifier: MIT
+ * STM32G474RE (NUCLEO-G474RE) Devicetree overlay for executable CCM SRAM (32 KiB)
+ * with sram0 shrunk to 96 KiB to eliminate 0x20018000 alias double-counting.
+ */
+
+&sram0 {
+	reg = <0x20000000 DT_SIZE_K(96)>;
+};
+
+/ {
+	ccm0: memory@10000000 {
+		compatible = "zephyr,memory-region", "mmio-sram";
+		reg = <0x10000000 DT_SIZE_K(32)>;
+		zephyr,memory-region = "CCM";
+		zephyr,memory-region-flags = "rwx";
+	};
+};
