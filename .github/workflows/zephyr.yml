@@ -1,0 +1,102 @@
+name: Zephyr RTOS Cross-Build & ELF/MAP Audit
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  zephyr-build:
+    name: Zephyr ${{ matrix.zephyr_ref }} / ${{ matrix.board }} / ${{ matrix.mode }}
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/zephyrproject-rtos/zephyr-build:v0.27.4
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # STM32G474 (CCM SRAM) & STM32H743 (ITCM + DTCM) on Zephyr 4.x
+          - zephyr_ref: v4.1.0
+            board: nucleo_g474re
+            example: pidr_relocation
+            mode: ccm
+            extra_conf: prj_relocate.conf
+            expect_region: CCM
+          - zephyr_ref: v4.1.0
+            board: nucleo_h743zi
+            example: pidr_relocation
+            mode: itcm-dtcm
+            extra_conf: "prj_relocate.conf;prj_dtcm.conf"
+            expect_region: ITCM
+          - zephyr_ref: v4.1.0
+            board: nucleo_f446ze
+            example: pid_basic
+            mode: flash-generic
+            extra_conf: ""
+            expect_region: FLASH
+          # Empirical verification of Zephyr 3.7 LTS (>=3.7 compatibility)
+          - zephyr_ref: v3.7.0
+            board: nucleo_g474re
+            example: pidr_relocation
+            mode: ccm
+            extra_conf: prj_relocate.conf
+            expect_region: CCM
+          - zephyr_ref: v3.7.0
+            board: nucleo_f446ze
+            example: pid_basic
+            mode: flash-generic
+            extra_conf: ""
+            expect_region: FLASH
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Initialize minimal Zephyr workspace (STM32 HAL + CMSIS)
+        shell: bash
+        run: |
+          mkdir -p /tmp/zephyr-ws
+          west init -m https://github.com/zephyrproject-rtos/zephyr \
+            --mr "${{ matrix.zephyr_ref }}" /tmp/zephyr-ws
+          cd /tmp/zephyr-ws
+          west config manifest.group-filter -- -optional
+          west update --narrow -o=--depth=1 cmsis cmsis_6 hal_stm32 picolibc
+
+      - name: Build Zephyr example and audit ELF/MAP
+        shell: bash
+        run: |
+          cd /tmp/zephyr-ws
+          EXTRA_ARGS=""
+          if [ -n "${{ matrix.extra_conf }}" ]; then
+            EXTRA_ARGS="-DEXTRA_CONF_FILE=${{ matrix.extra_conf }}"
+          fi
+          BUILD_DIR="/tmp/build-zephyr-${{ matrix.board }}-${{ matrix.mode }}"
+          west build -p always -b "${{ matrix.board }}" -d "${BUILD_DIR}" \
+            "${GITHUB_WORKSPACE}/examples/zephyr/${{ matrix.example }}" -- \
+            -DZEPHYR_EXTRA_MODULES="${GITHUB_WORKSPACE}" \
+            ${EXTRA_ARGS}
+          python3 "${GITHUB_WORKSPACE}/scripts/verify_zephyr_elf.py" \
+            --elf "${BUILD_DIR}/zephyr/zephyr.elf" \
+            --map "${BUILD_DIR}/zephyr/zephyr.map" \
+            --linker-cmd "${BUILD_DIR}/zephyr/linker.cmd" \
+            --toolchain-prefix "${ZEPHYR_SDK_INSTALL_DIR}/arm-zephyr-eabi/bin/arm-zephyr-eabi-" \
+            --expect-region "${{ matrix.expect_region }}" \
+            --expect-fma
+
+      - name: Negative safety test (AUTO relocation on non-TCM board must fail)
+        if: matrix.board == 'nucleo_f446ze'
+        shell: bash
+        run: |
+          cd /tmp/zephyr-ws
+          if west build -p always -b nucleo_f446ze -d /tmp/build-neg \
+            "${GITHUB_WORKSPACE}/examples/zephyr/pid_basic" -- \
+            -DZEPHYR_EXTRA_MODULES="${GITHUB_WORKSPACE}" \
+            -DCONFIG_EMBEDDED_PIDR_RELOCATE=y; then
+            echo "ERROR: Expected CMake FATAL_ERROR for non-TCM AUTO relocation!"
+            exit 1
+          else
+            echo "PASS: Non-TCM AUTO relocation rejected as expected."
+          fi

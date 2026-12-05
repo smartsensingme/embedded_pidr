@@ -1,0 +1,19 @@
+# Doxyfile for embedded_pidr v0.1.0 (optional documentation generator; not a build dependency)
+
+PROJECT_NAME           = "embedded_pidr"
+PROJECT_NUMBER         = "0.1.0"
+PROJECT_BRIEF          = "Portable C99 unified PID and multi-resonant (PIDR) digital controller"
+OUTPUT_DIRECTORY       = docs/api
+CREATE_SUBDIRS         = NO
+OPTIMIZE_OUTPUT_FOR_C  = YES
+EXTRACT_ALL            = NO
+EXTRACT_STATIC         = NO
+INPUT                  = include/embedded_pidr.h
+RECURSIVE              = NO
+GENERATE_HTML          = YES
+HTML_OUTPUT            = html
+GENERATE_LATEX         = NO
+WARN_IF_UNDOCUMENTED   = YES
+WARN_AS_ERROR          = NO
+QUIET                  = YES
+JAVADOC_AUTOBRIEF      = YES

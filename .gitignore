@@ -14,3 +14,5 @@ sdkconfig
 sdkconfig.old
 dependencies.lock
 managed_components/
+__pycache__/
+docs/api/html/

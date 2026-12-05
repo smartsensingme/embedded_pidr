@@ -57,7 +57,7 @@ Legenda de classificação:
 | `REQ-INT-01` | OBR | **Host** | CMake estático/compartilhado, `add_subdirectory`, target `embedded_pidr::embedded_pidr`, CTest 24/24. |
 | `REQ-INT-02` | OBR | **Cross** + **ELF/MAP** + **Física Pendente** | ESP-IDF v6.0 validado em compilação + ELF/MAP (`esp32`, `esp32s3`, `esp32p4`, `esp32c3`, `esp32c6`). ESP-IDF 5.x: análise técnica (CI na Fase 11). Execução física: Fase 12. |
 | `REQ-INT-03` | OBR | **Cross** + **ELF/MAP** + **Física Pendente** | Zephyr 4.4.99 validado em compilação + ELF/MAP + 7/7 testes negativos (`nucleo_g474re`, `nucleo_h743zi`, `nucleo_f446ze`). Zephyr 3.7 LTS: análise técnica (CI na Fase 11). Execução física: Fase 12. |
-| `REQ-DOC-01` | OBR | **Fase 11** | `README.md`, `README.pt-br.md`, `LICENSE`, `CHANGELOG.md`, 19 exemplos finais, guia de migração e GitHub Actions planejados para a Fase 11. |
+| `REQ-DOC-01` | OBR | **Host** *(Fase 11 concluída)* | `README.md`, `README.pt-br.md`, `LICENSE`, `NOTICE`, `CHANGELOG.md`, `Doxyfile`, 13 guias em `docs/user/` (81 links verificados), exemplos CMake/ESP-IDF/Zephyr e 3 workflows em `.github/workflows/` (PyYAML validado; execução remota pendente de push). |
 
 ---
 

@@ -1,6 +1,6 @@
 # Arquitetura do Projeto `embedded_pidr`
 
-> **Status do Documento**: Fase 10B (**Implementado e Auditado**: núcleo C99 congelado desde a Fase 7, anti-windup centralizado Fase 6B, tracking externo Fase 6C, integrações ESP-IDF Fase 8 e Zephyr Fase 9, infraestrutura de benchmarks Fase 10A e auditoria técnica final Fase 10B; **Pendente**: documentação pública e CI na Fase 11; **Atividade Futura**: validação física em MCU na Fase 12 conforme `ADR-020`).
+> **Status do Documento**: Fase 11 concluída — **`v0.1.0` preparada** (**Implementado e Validado**: núcleo C99 congelado desde a Fase 7, anti-windup centralizado Fase 6B, tracking externo Fase 6C, integrações ESP-IDF Fase 8 e Zephyr Fase 9, infraestrutura de benchmarks Fase 10A, auditoria técnica final Fase 10B, documentação pública + exemplos + licença + CI na Fase 11; **Atividade Futura**: validação física em MCU na Fase 12 conforme `ADR-020`).
 
 ---
 

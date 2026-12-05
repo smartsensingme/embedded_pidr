@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Smart Sensing
+ * SPDX-License-Identifier: MIT
+ */
+
 #ifndef EMBEDDED_PIDR_H_
 #define EMBEDDED_PIDR_H_
 
@@ -19,10 +24,17 @@
  *   post-quantization Jury stability validation, centralized post-sample
  *   exponential anti-windup, and residual-based optional external tracking.
  *
- * Concurrency contract:
+ * Memory and aliasing contract:
+ * - All buffers (coeffs, states, diag_resonator_outputs, candidate_states,
+ *   candidate_outputs) are owned by the caller and must meet capacity >= N
+ *   when N > 0. Exact base-pointer aliasing is rejected at runtime; partial
+ *   overlap between distinct caller buffers is forbidden by contract.
+ *
+ * Concurrency and serialization contract:
  * - A prepared pidr_model_t is immutable and may be shared concurrently by
  *   multiple pidr_controller_t instances once preparation completes.
- * - Each pidr_controller_t must have a single serialized owner.
+ * - Each pidr_controller_t must have a single serialized owner; the library
+ *   provides no internal mutexes, locks, or ISR synchronization.
  * - A pidr_workspace_t may be shared among multiple instances ONLY when the
  *   application guarantees strictly serialized, non-overlapping access.
  * - Failure atomicity protects logical state against invalid arguments and
@@ -62,11 +74,22 @@ typedef enum {
     PIDR_TIMING_VARIABLE
 } pidr_timing_mode_t;
 
-/** @brief Anti-windup back-calculation law (see ADR-002). */
+/** @brief Anti-windup back-calculation law. */
 typedef enum {
-    /** Default: exponential alpha = -expm1(-Ts / Tt), post-sample correction. */
+    /**
+     * Default: exponential back-calculation alpha = -expm1(-Ts / Tt) applied
+     * as a post-sample correction (does not modify the current sample output).
+     * Supported for all configurations (N >= 0) and required for external tracking.
+     */
     PIDR_AW_EXPONENTIAL = 0,
-    /** Optional legacy compatibility for pure PID: linear Euler dt / Tt. */
+    /**
+     * Optional legacy compatibility mode for pure PID (N == 0 ONLY):
+     * - Uses linear Euler factor dt / Tt (unclamped) and recomposes
+     *   unsaturated_output and output within the same sample (matching esp_pid).
+     * - Returns PIDR_ERR_UNSUPPORTED in pidr_prepare() if resonator_count > 0.
+     * - Rejects external tracking (pidr_apply_tracking* returns
+     *   PIDR_ERR_UNSUPPORTED).
+     */
     PIDR_AW_EULER_LEGACY
 } pidr_anti_windup_mode_t;
 
@@ -148,7 +171,8 @@ typedef struct {
 /**
  * @brief Prepared float coefficients for one incremental SOGI-Tustin resonator.
  *
- * Preserves the exact 8-float incremental realization of esp_pr (9203077).
+ * Stores the 8-float incremental SOGI-Tustin realization prepared in double
+ * precision and validated for post-quantization Jury stability.
  * Caller allocates an array of these and provides it via pidr_model_storage_t.
  */
 typedef struct {
@@ -238,7 +262,16 @@ typedef struct {
     bool prepared;
 } pidr_model_t;
 
-/** @brief Scalar diagnostic snapshot of the most recently committed update. */
+/**
+ * @brief Scalar diagnostic snapshot of the most recently committed update.
+ *
+ * Pre-anti-windup convention: @c proportional, @c integral, @c derivative,
+ * @c resonant_total (and optional per-resonator @c diag_resonator_outputs[])
+ * record the pre-anti-windup term contributions for the committed sample so
+ * their sum matches @c unsaturated_output. Post-anti-windup and post-tracking
+ * dynamic states reside in @c pidr_controller_t::integral_state and
+ * @c pidr_controller_t::states[].
+ */
 typedef struct {
     float error;
     float proportional;
@@ -382,7 +415,7 @@ pidr_err_t pidr_make_harmonics(pidr_resonator_config_t *destination,
                                const float *aw_weight);
 
 /* ============================================================================
- * Real-Time Execution and Tracking APIs (relocatable hot path; Phases 3–6)
+ * Real-Time Execution and Tracking APIs (relocatable hot path)
  * ============================================================================ */
 
 /** @brief Execute one fixed-interval controller step. */
@@ -402,8 +435,12 @@ pidr_err_t pidr_update_variable_dt(pidr_controller_t *controller,
  * @brief Apply optional external actuator tracking to the most recent sample.
  *
  * Computes residual Delta_u_ext = actual_output - u_sat to avoid duplicating
- * internal anti-windup correction. Omitting this call does not block the next
- * update. A repeated call for the same sample returns PIDR_ERR_INVALID_STATE.
+ * internal anti-windup correction. @p actual_output is NOT automatically
+ * clamped to [output_min, output_max]. Omitting this call does not block the
+ * next update. A repeated successful call for the same sample returns
+ * PIDR_ERR_INVALID_STATE; a failed call leaves all state unchanged and may be
+ * retried. Returns PIDR_ERR_UNSUPPORTED when the model uses
+ * PIDR_AW_EULER_LEGACY. Caller must serialize access with update/reset calls.
  */
 pidr_err_t pidr_apply_tracking(pidr_controller_t *controller,
                                float actual_output);
@@ -411,15 +448,23 @@ pidr_err_t pidr_apply_tracking(pidr_controller_t *controller,
 /**
  * @brief Return the monotonic sample identifier of the latest committed update.
  *
- * Returns 0 if controller is NULL, uninitialized, or has not yet updated.
+ * Returns 0 if controller is NULL, uninitialized, or has not yet committed a
+ * sample since pidr_init() or pidr_reset(). Increments by 1 on each successful
+ * update, skipping 0 on uint32_t wrap-around (0xFFFFFFFF -> 1). Resetting the
+ * controller restores sample_id to 0.
  */
 uint32_t pidr_get_sample_id(const pidr_controller_t *controller);
 
 /**
  * @brief Apply external tracking guarded by an explicit sample identifier.
  *
- * Rejects delayed or out-of-order calls (sample_id != current sample_id) with
- * PIDR_ERR_INVALID_STATE without mutating controller state.
+ * Rejects delayed, out-of-order, or post-reset calls
+ * (sample_id == 0 or sample_id != current sample_id) with
+ * PIDR_ERR_INVALID_STATE without mutating controller state. Subject to the
+ * same contracts as pidr_apply_tracking(): @p actual_output is not clamped,
+ * failed calls may be retried, PIDR_AW_EULER_LEGACY returns
+ * PIDR_ERR_UNSUPPORTED, and uint32_t wrap-around (2^32 - 1 samples) or
+ * pidr_reset() reuses identifier values.
  */
 pidr_err_t pidr_apply_tracking_for_sample(pidr_controller_t *controller,
                                           uint32_t sample_id,

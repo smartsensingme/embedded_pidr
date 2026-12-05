@@ -1,0 +1,88 @@
+name: ESP-IDF Cross-Build & ELF/MAP Audit
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  esp-idf-build:
+    name: IDF ${{ matrix.idf_tag }} / ${{ matrix.target }} / ${{ matrix.mode }}
+    runs-on: ubuntu-24.04
+    container:
+      image: espressif/idf:${{ matrix.idf_tag }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Representative PR matrix (ESP-IDF 6.0 + 5.4 + 5.3)
+          - idf_tag: v6.0
+            target: esp32
+            example: pidr_iram_relocation
+            mode: iram
+            expect_flag: --expect-iram
+          - idf_tag: v6.0
+            target: esp32s3
+            example: pidr_iram_relocation
+            mode: iram
+            expect_flag: --expect-iram
+          - idf_tag: v6.0
+            target: esp32p4
+            example: pidr_iram_relocation
+            mode: iram
+            expect_flag: --expect-iram
+          - idf_tag: v6.0
+            target: esp32s3
+            example: pid_basic
+            mode: flash
+            expect_flag: --expect-flash
+          - idf_tag: v6.0
+            target: esp32p4
+            example: pidr_multiresonant
+            mode: flash
+            expect_flag: --expect-flash
+          # Empirical verification of ESP-IDF 5.x (>=5.0 compatibility)
+          - idf_tag: v5.4
+            target: esp32s3
+            example: pidr_iram_relocation
+            mode: iram
+            expect_flag: --expect-iram
+          - idf_tag: v5.3
+            target: esp32
+            example: pid_basic
+            mode: flash
+            expect_flag: --expect-flash
+          - idf_tag: v5.3
+            target: esp32p4
+            example: pidr_iram_relocation
+            mode: iram
+            expect_flag: --expect-iram
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build ESP-IDF example and audit ELF/MAP
+        shell: bash
+        run: |
+          source /opt/esp/idf/export.sh
+          BUILD_DIR="${GITHUB_WORKSPACE}/build-idf-${{ matrix.target }}-${{ matrix.mode }}"
+          idf.py -C "examples/esp_idf/${{ matrix.example }}" \
+            -B "${BUILD_DIR}" \
+            -DIDF_TARGET=${{ matrix.target }} \
+            build
+          case "${{ matrix.target }}" in
+            esp32)   TC_PREFIX="xtensa-esp32-elf-" ;;
+            esp32s3) TC_PREFIX="xtensa-esp32s3-elf-" ;;
+            *)       TC_PREFIX="riscv32-esp-elf-" ;;
+          esac
+          ELF_FILE="$(find "${BUILD_DIR}" -maxdepth 1 -name '*.elf' | head -n 1)"
+          MAP_FILE="${ELF_FILE%.elf}.map"
+          python3 scripts/verify_esp_idf_elf.py \
+            --elf "${ELF_FILE}" \
+            --map "${MAP_FILE}" \
+            --toolchain-prefix "${TC_PREFIX}" \
+            ${{ matrix.expect_flag }}

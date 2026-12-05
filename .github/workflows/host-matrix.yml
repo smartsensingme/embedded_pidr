@@ -1,0 +1,128 @@
+name: Host CI Matrix
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  core-audit:
+    name: Core C99 Independence & Python Checks
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify zero forbidden framework/attribute tokens in core
+        run: |
+          if grep -rnE "esp_err\.h|esp_attr\.h|sdkconfig\.h|IRAM_ATTR|DRAM_ATTR|__ramfunc|__attribute__|\bESP_PLATFORM\b|\b__ZEPHYR__\b|\bmalloc\b|\bcalloc\b|\brealloc\b|\bfree\b|\balloca\b" include/ src/; then
+            echo "ERROR: Forbidden token detected in portable C99 core!"
+            exit 1
+          fi
+
+      - name: Verify Python scripts compile cleanly
+        run: |
+          python3 -m py_compile scripts/analyze_benchmarks.py scripts/verify_esp_idf_elf.py scripts/verify_zephyr_elf.py
+
+  host-matrix:
+    name: ${{ matrix.compiler }} / ${{ matrix.config }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - compiler: gcc
+            cc: gcc
+            cxx: g++
+            config: release-static
+            build_type: Release
+            shared: "OFF"
+            sanitizers: "OFF"
+            long_tests: "OFF"
+          - compiler: gcc
+            cc: gcc
+            cxx: g++
+            config: debug-asan-ubsan
+            build_type: Debug
+            shared: "OFF"
+            sanitizers: "ON"
+            long_tests: "OFF"
+          - compiler: clang
+            cc: clang
+            cxx: clang++
+            config: release-shared
+            build_type: Release
+            shared: "ON"
+            sanitizers: "OFF"
+            long_tests: "OFF"
+          - compiler: clang
+            cc: clang
+            cxx: clang++
+            config: debug-asan-ubsan
+            build_type: Debug
+            shared: "OFF"
+            sanitizers: "ON"
+            long_tests: "OFF"
+          - compiler: gcc
+            cc: gcc
+            cxx: g++
+            config: release-long-tests
+            build_type: Release
+            shared: "OFF"
+            sanitizers: "OFF"
+            long_tests: "ON"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install toolchain dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build gcc g++ clang
+
+      - name: Verify standalone build and examples WITHOUT .references/
+        run: |
+          cmake -S . -B build-no-refs -G Ninja \
+            -DCMAKE_C_COMPILER=${{ matrix.cc }} \
+            -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} \
+            -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} \
+            -DBUILD_SHARED_LIBS=${{ matrix.shared }} \
+            -DPIDR_BUILD_TESTS=OFF \
+            -DCMAKE_C_FLAGS="-Wconversion -Wsign-conversion -Wshadow -Wdouble-promotion -Wstrict-prototypes -Wcast-qual -Wundef -Werror"
+          cmake --build build-no-refs
+
+          cmake -S examples/generic -B build-examples -G Ninja \
+            -DCMAKE_C_COMPILER=${{ matrix.cc }} \
+            -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} \
+            -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} \
+            -DBUILD_SHARED_LIBS=${{ matrix.shared }}
+          cmake --build build-examples
+          ./build-examples/example_pid_pure
+          ./build-examples/example_pr_pure
+          ./build-examples/example_pidr_multiresonant
+          ./build-examples/example_cpp_consumer
+
+      - name: Fetch pinned reference repositories for regression suites
+        run: bash scripts/fetch_references.sh
+
+      - name: Configure, build, and run CTest suite
+        run: |
+          cmake -S . -B build-tests -G Ninja \
+            -DCMAKE_C_COMPILER=${{ matrix.cc }} \
+            -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} \
+            -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} \
+            -DBUILD_SHARED_LIBS=${{ matrix.shared }} \
+            -DPIDR_BUILD_TESTS=ON \
+            -DPIDR_ENABLE_SANITIZERS=${{ matrix.sanitizers }} \
+            -DPIDR_BUILD_LONG_TESTS=${{ matrix.long_tests }}
+          cmake --build build-tests
+          ctest --test-dir build-tests --output-on-failure
+
+      - name: Run host benchmark runner and strict CSV audit (release-static)
+        if: matrix.config == 'release-static'
+        run: |
+          ./build-tests/tests/bench_generic_runner --csv > host_bench.csv
+          python3 scripts/analyze_benchmarks.py --strict host_bench.csv -o host_report.md

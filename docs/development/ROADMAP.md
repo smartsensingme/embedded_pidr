@@ -210,16 +210,16 @@ Legenda de status:
 ---
 
 ## Fase 11 — Documentação, integração contínua e preparação da primeira versão pública
-**Status Geral**: Pendente (aguardando autorização após aprovação da Fase 10B)
+**Status Geral**: Validado (`v0.1.0` preparada; encerra o ciclo atual de desenvolvimento; publicação remota aguarda autorização explícita)
 **Dependências**: Fase 10B (não depende de hardware físico)
 
-- [ ] Finalizar `README.md` (EN), `README.pt-br.md` (PT-BR), documentação completa da API/usuário, guia de migração dos 3 componentes originais, `LICENSE` (MIT com atribuições) e `CHANGELOG.md`
-- [ ] Aprimorar comentários Doxygen em `include/embedded_pidr.h` e `help` em `Kconfig` sem alterar código ou ABI
-- [ ] Consolidar catálogo de exemplos reproduzíveis (CMake, ESP-IDF e Zephyr)
-- [ ] Implementar workflows de GitHub Actions (GCC, Clang, C99, C++, Release/Debug, ASan+UBSan, Long tests, static/shared, ESP-IDF 5.x/6.x, Zephyr 3.7 LTS/4.x e auditorias ELF/MAP automatizadas)
-- [ ] Revisar requisitos, ADRs e produzir relatório final da primeira versão pública
+- [V] Finalizar `README.md` (EN), `README.pt-br.md` (PT-BR), documentação completa da API/usuário em `docs/user/`, diagramas SVG, guia de migração dos 3 componentes originais, `LICENSE` (MIT), `NOTICE`, `Doxyfile` e `CHANGELOG.md`
+- [V] Aprimorar comentários Doxygen em `include/embedded_pidr.h` e `help` em `Kconfig` sem alterar código ou ABI (0 linhas alteradas em `src/`)
+- [V] Consolidar catálogo de exemplos reproduzíveis (`examples/generic/`, `examples/esp_idf/`, `examples/zephyr/`) compilados e verificados sem caminhos absolutos locais
+- [V] Implementar workflows de GitHub Actions (`host-matrix.yml`, `esp-idf.yml`, `zephyr.yml`, validados sintaticamente via `PyYAML`; execução remota pendente de push)
+- [V] Executar validação final (`24/24` CTest em AppleClang e GNU GCC 16, ASan+UBSan, Long tests, static/shared, exemplos sem `.references/`, ESP-IDF v6.0 `esp32s3` IRAM + `verify_esp_idf_elf.py`, 81 links internos) e atualizar documentação persistente
 
-**Critério de aceitação**: Todos os entregáveis públicos da primeira versão concluídos e verificados sem depender de hardware físico; limitações e estado da validação física transparentemente documentados.
+**Critério de aceitação**: Todos os entregáveis públicos da versão `0.1.0` concluídos e verificados sem depender de hardware físico; limitações e estado da validação física transparentemente documentados.
 
 ---
 

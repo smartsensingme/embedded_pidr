@@ -1,0 +1,36 @@
+embedded_pidr
+Copyright (c) 2026 Smart Sensing
+
+This project is licensed under the MIT License (see LICENSE).
+
+Attributions and Lineage
+========================
+
+embedded_pidr unifies and evolves mathematical formulations, numerical
+realizations, and design contracts from three prior reference components:
+
+1. esp_pid
+   - Pinned reference commit: 6f0e5092a8a86089511c4040ce7396d34c43cef6
+   - Licensing: The upstream esp_pid repository did not contain a LICENSE file;
+     incorporation of its algorithms and derivative design into embedded_pidr
+     under the MIT License was explicitly authorized by the project owner
+     (recorded in docs/development/DECISIONS.md, ADR-005).
+
+2. esp_pr
+   - Pinned reference commit: 9203077344b0701a07ee18d96d42019bb94763fe
+   - License: MIT License
+   - Copyright (c) 2026 Smart Sensing
+   - Preserved core contribution: Incremental SOGI-Tustin numerical realization
+     (k1, k2, ke, g, cp, cq, track_p, track_q), double-precision preparation,
+     float FMA execution, optional phase compensation, and post-quantization
+     strict Jury stability validation.
+
+3. esp_anti_windup
+   - Pinned reference commit: ba7b730507b0d64069be29a1cc1d0da25bb3f2b8
+   - License: MIT License
+   - Copyright (c) 2026 Smart Sensing
+   - Preserved core contribution: Centralized post-sample exponential
+     back-calculation anti-windup and weighted distribution concepts.
+
+embedded_pidr is a standalone ISO C99 library with zero build-time or runtime
+dependency on esp_pid, esp_pr, or esp_anti_windup.

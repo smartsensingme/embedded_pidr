@@ -1,4 +1,4 @@
-# Copyright (c) 2026 embedded_pidr contributors
+# Copyright (c) 2026 Smart Sensing
 # SPDX-License-Identifier: MIT
 #
 # Native Zephyr RTOS module integration for embedded_pidr.

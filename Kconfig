@@ -6,13 +6,14 @@ menu "Embedded PIDR Controller"
         help
             When enabled, relocates the real-time critical compilation units
             (pidr_update, pidr_pid_core, pidr_resonator_core, pidr_anti_windup)
+            and the isolated sample-ID reader (pidr_lifecycle: pidr_get_sample_id)
             out of Flash using the ESP-IDF linker fragment (esp_idf/linker.lf,
             scheme 'noflash': executable code and literal pools in IRAM,
             read-only constants in DRAM).
 
-            Preparation, lifecycle, and on-demand diagnostics (pidr_prepare,
-            pidr_lifecycle, pidr_diagnostics) remain in Flash to conserve
-            internal memory.
+            Preparation, the remainder of lifecycle management, and on-demand
+            diagnostics (pidr_prepare, pidr_lifecycle except pidr_get_sample_id,
+            pidr_diagnostics) remain in Flash to conserve internal memory.
 
             Important caveats:
             - Application-allocated data (pidr_model_t, pidr_controller_t,

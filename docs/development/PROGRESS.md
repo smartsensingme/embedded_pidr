@@ -729,3 +729,42 @@
 ### Commit
 
 - Registrado no commit da Fase 10B (ver `git log -n 1`).
+
+---
+
+## Sessão 17 — 2026-12-04 (Fase 11 — Documentação pública, CI e preparação da versão 0.1.0)
+
+- **Fase atual**: Fase 11 — Documentação pública, CI e preparação da versão `0.1.0` (**Validada**; encerra o ciclo atual de desenvolvimento técnico; publicação remota aguarda autorização explícita; Fase 12 adiada conforme `ADR-020`)
+- **Commit base**: `fe30c63f75286314a5175f8b8a5f6ac814c84505` (Fase 10B)
+
+### Arquivos Criados ou Modificados
+
+- **Congelamento funcional**: `src/*` **0 linhas alteradas** (`git diff fe30c63 -- src/` vazio); `include/embedded_pidr.h` atualizado **exclusivamente** em comentários Doxygen e cabeçalho SPDX-License-Identifier (sem alterar declarações, tipos, assinaturas ou layout de structs).
+- **Licenciamento, versão e organização**: `LICENSE` (MIT, `Copyright (c) 2026 Smart Sensing`), `NOTICE` (atribuições a `esp_pid`, `esp_pr`, `esp_anti_windup`), `CHANGELOG.md` (`0.1.0`), `Doxyfile`, `.gitignore` (`__pycache__/`, `docs/api/html/`), `Kconfig` (incluindo `pidr_get_sample_id` no texto `help`), `zephyr/Kconfig` e `zephyr/CMakeLists.txt` (harmonização de copyright).
+- **Exemplos públicos genéricos**: `examples/generic/{CMakeLists.txt,pid_pure.c,pr_pure.c,pidr_multiresonant.c,cpp_consumer.cpp}`.
+- **Documentação pública**: `README.md` (EN), `README.pt-br.md` (PT-BR), `docs/user/images/{pidr_block_diagram.svg,sogi_tustin_incremental.svg}`, `docs/user/{QUICK_START.md,QUICK_START.pt-br.md,API_REFERENCE.md,MATHEMATICAL_ARCHITECTURE.md,ANTI_WINDUP.md,EXTERNAL_TRACKING.md,MEMORY_SIZING.md,CMAKE_INTEGRATION.md,ESP_IDF_INTEGRATION.md,ZEPHYR_INTEGRATION.md,MIGRATION_GUIDE.md,BENCHMARKS.md,VALIDATION_AND_LIMITATIONS.md}`.
+- **Integração Contínua**: `.github/workflows/{host-matrix.yml,esp-idf.yml,zephyr.yml}`.
+- **Documentação persistente**: `docs/development/{CURRENT_STATE.md,ROADMAP.md,ARCHITECTURE.md,RELEASE_READINESS.md,PROGRESS.md}`.
+
+### Resultados Reais dos Testes e Auditorias
+
+- **Auditoria de congelamento e independência**: `git diff fe30c63 -- src/` = `0` linhas; `0` tokens proibidos em `include/` e `src/`; `0` caminhos absolutos locais em `examples/`.
+- **Scripts Python e Workflows YAML**: `py_compile` aprovado para `analyze_benchmarks.py`, `verify_esp_idf_elf.py` e `verify_zephyr_elf.py`; `PyYAML` estrito aprovado nos 3 workflows em `.github/workflows/` *(workflows ainda não executados remotamente no GitHub Actions)*.
+- **Links internos Markdown**: **81/81 links internos verificados** sem quebras em 16 arquivos (`README.md`, `README.pt-br.md`, `CHANGELOG.md`, `docs/user/*.md`).
+- **Host — AppleClang 21.0.0**:
+  - Release + `PIDR_BUILD_LONG_TESTS=ON`: **24/24 CTest aprovados** (`4.87 s`).
+  - Debug + ASan + UBSan: **24/24 CTest aprovados**.
+  - Biblioteca compartilhada (`BUILD_SHARED_LIBS=ON`) + 4 exemplos genéricos (`pid_pure`, `pr_pure`, `pidr_multiresonant`, `cpp_consumer`) **sem `.references/`**: **Aprovados**.
+- **Host — GNU GCC 16.2.0 (`/opt/homebrew/bin/gcc-16`)**:
+  - Warnings estritos C99 (`-Wconversion -Wsign-conversion -Wshadow -Wdouble-promotion -Wstrict-prototypes -Wcast-qual -Wundef`): **0 warnings**.
+  - Release: **24/24 CTest aprovados** (`4.26 s`).
+- **Compilação cruzada e ELF/MAP representativa**:
+  - ESP-IDF v6.0 (`examples/esp_idf/pidr_iram_relocation`, `esp32s3`, `CONFIG_EMBEDDED_PIDR_IN_IRAM=y`): build + `verify_esp_idf_elf.py` **VERIFICATION PASSED** (`18× HW FMA`, `4.309 B` IRAM / `6.171 B` Flash).
+  - Zephyr 4.4.99 (`nucleo_g474re`, `nucleo_h743zi`, `nucleo_f446ze`): matriz completa + 7/7 testes negativos preservados das Fases 9 e 10A (workspace Zephyr não encontrado no caminho padrão nesta sessão; somente 1 linha de comentário copyright ajustada em `zephyr/`).
+- **Doxygen**: não instalado no host (opcional, não dependência de produção).
+- **Execução física em hardware**: *Não executada / adiada para a Fase 12 (`ADR-020`)*.
+
+### Pendências de Publicação
+
+- Confirmação formal do titular de copyright (`Copyright (c) 2026 Smart Sensing`).
+- Autorização explícita para `git push`, criação da tag `v0.1.0`, GitHub Release, primeira execução remota dos workflows CI e publicação opcional no ESP Component Registry.
