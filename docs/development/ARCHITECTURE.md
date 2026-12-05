@@ -1,6 +1,6 @@
 # Arquitetura do Projeto `embedded_pidr`
 
-> **Status do Documento**: Fase 6A (**Implementado**: Fases 2–5 completas; **Projetado em `ANTI_WINDUP_DESIGN.md`**: anti-windup centralizado para Fase 6B e tracking externo para Fase 6C, aguardando aprovação dos ADRs 012–016).
+> **Status do Documento**: Fase 10B (**Implementado e Auditado**: núcleo C99 congelado desde a Fase 7, anti-windup centralizado Fase 6B, tracking externo Fase 6C, integrações ESP-IDF Fase 8 e Zephyr Fase 9, infraestrutura de benchmarks Fase 10A e auditoria técnica final Fase 10B; **Pendente**: documentação pública e CI na Fase 11; **Atividade Futura**: validação física em MCU na Fase 12 conforme `ADR-020`).
 
 ---
 
@@ -138,15 +138,15 @@ A API pública está definida em `include/embedded_pidr.h` com separação estri
 - **Aliasing em C99 estrito (`ADR-009`)**: comparações `==` entre `const void *` rejeitam aliasing exato de ponteiros-base; sobreposição parcial entre arrays distintos é pré-condição contratual da aplicação (evita UB de comparações relacionais em C99).
 - **Atomicidade**: falhas em `pidr_prepare()`, `pidr_init()`, `pidr_attach_workspace()`, `pidr_make_harmonics()` e `pidr_get_diagnostics()` preservam integralmente os objetos e buffers de destino.
 
-### 3.4. Consumo de Memória Medido (Host 64 bits) e Estimado (MCU 32 bits)
+### 3.4. Consumo de Memória Medido (Host 64 bits, ESP-IDF 32 bits e Zephyr ARM 32 bits)
 
-Medições exatas via `sizeof()` no host macOS arm64 (ponteiros e `size_t` de 8 bytes):
-- `sizeof(pidr_model_t) = 112 B` *(estimativa 32 bits: ~96 B)*
-- `sizeof(pidr_controller_t) = 128 B` *(estimativa 32 bits: ~104 B)*
-- `sizeof(pidr_workspace_t) = 24 B` *(estimativa 32 bits: 12 B)*
-- `sizeof(pidr_diagnostics_t) = 48 B` *(32 bits: 48 B)*
-- `sizeof(pidr_resonator_coeff_t) = 32 B` *(32 bits: 32 B)*
-- `sizeof(pidr_resonator_state_t) = 8 B` *(32 bits: 8 B)*
+Medições exatas via `sizeof()` no host macOS arm64 (64 bits), ESP-IDF v6.0 (`xtensa`/`riscv32`, padrão 4-byte enums) e Zephyr 4.4.99 (`arm-zephyr-eabi`, AAPCS `-fshort-enums`):
+- `sizeof(pidr_model_t) = 112 B` (64b) / **`96 B`** (ESP-IDF 32b) / **`84 B`** (Zephyr ARM 32b, `-12 B` por 4 enums × 3 B sob `-fshort-enums`)
+- `sizeof(pidr_controller_t) = 128 B` (64b) / **`104 B`** (32b)
+- `sizeof(pidr_workspace_t) = 24 B` (64b) / **`12 B`** (32b)
+- `sizeof(pidr_diagnostics_t) = 48 B` (64b e 32b)
+- `sizeof(pidr_resonator_coeff_t) = 32 B` (64b e 32b)
+- `sizeof(pidr_resonator_state_t) = 8 B` (64b e 32b)
 - **Custo marginal por ressonador**: $+32\text{ B}$ no modelo, $+8\text{ B}$ na instância ($+12\text{ B}$ com diagnósticos individuais), $+8\text{ B}$ no workspace ($+12\text{ B}$ com diagnósticos individuais), **$0\text{ B}$** de workspace de preparação.
 
 | $N$ | Modelo (64b) | Instância s/ Diag (64b) | Instância c/ Diag (64b) | Workspace s/ Diag (64b) | Workspace c/ Diag (64b) |

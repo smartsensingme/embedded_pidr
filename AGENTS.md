@@ -109,4 +109,4 @@ Ao final de cada sessão ou alteração relevante:
 - Atualizar `docs/development/ROADMAP.md` distinguindo **Concluído** (implementado) de **Validado** (verificado com evidência).
 - Registrar toda decisão arquitetural relevante em `docs/development/DECISIONS.md` com novo `ADR-NNN` (nunca sobrescrever ADRs antigos; superceder com novo ADR).
 - Manter `docs/development/ARCHITECTURE.md` sincronizado apenas com o que está projetado/implementado (distinguindo claramente status *Planejado* vs *Implementado*).
-- **Nunca** fabricar resultados de testes ou benchmarks.
+- **Nunca** fabricar resultados de testes ou benchmarks, nem declarar validação física em hardware quando esta não ocorreu (`ADR-020`: a primeira versão pública é concluída independentemente de hardware físico, ficando medições físicas e otimizações dependentes de hardware para a futura Fase 12).

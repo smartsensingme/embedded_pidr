@@ -267,3 +267,16 @@ Este arquivo mantém um histórico cumulativo e imutável das decisões arquitet
   3. Implementar seleção `AUTO` estrita (prioridade: 1º `arm,itcm`, 2º CCM SRAM executável em STM32G4/F3) e `MANUAL` validada, com `FATAL_ERROR` obrigatório (sem fallback silencioso para Flash ou SRAM convencional) para regiões inexistentes, não executáveis (`DTCM`, `FLASH`, CCM de STM32F4), sobreposição física `sram0` > 96 KiB + `ccm0@0x10000000` no STM32G4, ou ITCM sem `chosen { zephyr,itcm }` no STM32H7.
   4. Documentar explicitamente a presença de veneers (`__memcpy_veneer` para `N > 0` e `__expm1f_veneer` para modo variável) apontando para Flash, distinguindo aceleração de desempenho de independência absoluta da Flash, bem como a diferença real de ABI ARM (`sizeof(pidr_model_t) = 84 B` por short enums AAPCS vs `96 B` no ESP-IDF).
 - **Justificativa**: Garante zero regressão na portabilidade C99 do núcleo, previne bugs graves de hardware (corrupção por aliasing de CCM no STM32G4 e falha de ECC na ITCM no STM32H7) ainda em tempo de configuração CMake, e torna a relocação 100% auditável por `scripts/verify_zephyr_elf.py`.
+
+---
+
+## ADR-020: Conclusão da Primeira Versão Pública Independente de Hardware Físico e Adiamento de Validação Física para a Fase 12
+
+- **Data**: 2026-12-04
+- **Status**: **Aprovada e Implementada (Fase 10B)**
+- **Contexto**: Ao final da Fase 10A, o núcleo portátil C99 (`include/`, `src/`), as integrações CMake, ESP-IDF v6.0 e Zephyr 4.4.99, e toda a infraestrutura de benchmarks embarcados (`benchmarks/`) encontram-se implementados, compilados e auditados via testes no host (AppleClang 21.0.0 e GNU GCC 16.2.0, 24/24 CTest, ASan+UBSan, testes numéricos prolongados) e inspeção ELF/MAP. Entretanto, não há placas físicas conectadas para execução em hardware real neste ciclo.
+- **Decisão Adotada**:
+  1. Concluir a primeira versão pública do `embedded_pidr` **sem depender de execução em hardware físico**, reorganizando o roadmap em: **Fase 10A** (infraestrutura de benchmarks, concluída), **Fase 10B** (auditoria técnica final e preparação para lançamento), **Fase 11** (documentação pública, exemplos, licença e CI) e **Fase 12** (validação física, medições de ciclos em MCU e otimizações fundamentadas em medições — atividade futura fora do escopo da primeira versão).
+  2. Manter **congelamento funcional** do núcleo C99 (`include/`, `src/`), proibindo otimizações especulativas sem evidência física (como substituição de `memcpy()` em `pidr_resonator_commit()`, exclusão condicional de ressonadores `REQ-PERF-03` ou ajustes de layout de structs).
+  3. Distinguir explicitamente em toda a documentação técnica e pública: (1) testado em execução no host, (2) validado por compilação cruzada, (3) validado por auditoria ELF/MAP, (4) compatibilidade avaliada por análise técnica (ESP-IDF 5.x, Zephyr 3.7 LTS), e (5) validação física ainda não realizada. **Nunca** declarar validação física ou fabricar/estimar ciclos de MCU.
+- **Justificativa**: Evita bloqueio indefinido do lançamento da primeira versão estável, preserva o rigor científico e a transparência sobre o alcance real das verificações executadas, e mantém pronta toda a infraestrutura de benchmarks da Fase 10A para execução imediata na Fase 12 assim que hardware estiver disponível.

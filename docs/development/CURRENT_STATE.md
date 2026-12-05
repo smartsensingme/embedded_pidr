@@ -3,10 +3,11 @@
 > **Documento de continuidade entre sessões.** Ler obrigatoriamente no início e atualizar ao final de toda sessão de trabalho (ver `AGENTS.md`).
 
 - **Última atualização**: 2026-12-04
-- **Última fase concluída**: **Fase 10A — Infraestrutura de benchmarks embarcados** *(Validada no host, em 24/24 CTest Release+ASan/UBSan, em 7/7 builds+auditorias ELF/MAP ESP-IDF v6.0 e em 7/7 builds+auditorias ELF/MAP Zephyr 4.4.99; execução física em MCU pendente para a Fase 10B)*
-- **Próxima fase pendente**: **Fase 10B — Medições físicas em microcontroladores, análise comparativa e otimizações** *(aguardando disponibilidade de hardware físico e aprovação da Fase 10A)*
-- **Commit base anterior (Fase 9)**: `ce00501291baec5d689c5cc6ca687d874d55b784`
-- **Commit da Fase 10A**: ver `git log -n 1` após conclusão desta sessão.
+- **Última fase concluída**: **Fase 10B — Auditoria técnica final e preparação para lançamento** *(Validada no host com AppleClang 21.0.0 e GNU GCC 16.2.0 — 24/24 CTest Release, Debug, ASan+UBSan e Long tests; núcleo congelado desde a Fase 7 com 0 defeitos bloqueadores; `RELEASE_READINESS.md` criado; `ADR-020` registrado)*
+- **Próxima fase pendente**: **Fase 11 — Documentação, integração contínua e preparação da primeira versão pública** *(aguardando autorização após aprovação da Fase 10B; não depende de hardware físico)*
+- **Atividade futura (fora do escopo da 1ª versão)**: **Fase 12 — Validação física, benchmarks embarcados e otimizações fundamentadas em medições** (`ADR-020`)
+- **Commit base anterior (Fase 10A)**: `7cbe5c985b373f67f7692ba93e4d18d3b380463e`
+- **Commit da Fase 10B**: ver `git log -n 1` após conclusão desta sessão.
 
 ---
 
@@ -22,65 +23,49 @@
 
 ## 2. Decisões Arquiteturais Vigentes (`docs/development/DECISIONS.md`)
 
-- `ADR-002` a `ADR-019` aprovadas/implementadas (`ADR-001` substituída por `ADR-006`).
-- Destaques: núcleo ISO C99 100% puro sem dependências de framework (`ADR-006`/`ADR-007`/`ADR-018`/`ADR-019`), preparação atômica em 2 passos com 0 B workspace (`ADR-007`), realização incremental SOGI-Tustin 0-ULP com `fmaf()` (`ADR-006`), anti-windup exponencial pós-amostra com política hierárquica $\beta = 0{,}5$ (`ADR-012`..`ADR-014`), tracking externo opcional com `sample_id` (`ADR-015`..`ADR-017`), integração ESP-IDF externa via `LDFRAGMENTS` (`ADR-018`), e integração Zephyr externa via `zephyr_code_relocate()` com validações estritas de memória executável, anti-sobreposição STM32G4 e ECC ITCM STM32H7 (`ADR-019`).
+- `ADR-002` a `ADR-020` aprovadas/implementadas (`ADR-001` substituída por `ADR-006`).
+- **Decisão mais recente (`ADR-020`)**: concluir a primeira versão pública do `embedded_pidr` sem depender de execução em hardware físico, preservando congelamento funcional do núcleo e transferindo medições físicas e otimizações dependentes de hardware para a futura **Fase 12**.
 
 ---
 
-## 3. Funcionalidades Implementadas e Validadas
+## 3. Funcionalidades Implementadas, Auditadas e Validadas
 
-- **Núcleo portátil C99 (`include/embedded_pidr.h`, `src/*.c`)**: congelado desde a Fase 7 (`0` bytes alterados nas Fases 8, 9 e 10A), `0` warnings sob flags estritas, `0` símbolos proibidos.
-- **Build CMake genérico**: biblioteca estática e compartilhada (`BUILD_SHARED_LIBS`), target `embedded_pidr::embedded_pidr`, C99 e C++17 sem `.references/`, **24/24 CTest** aprovados em Release e ASan+UBSan (incluindo `test_phase10a_bench_validation` com `2.453/2.453` checks).
-- **Integração nativa ESP-IDF (Fase 8, `ESP_IDF_INTEGRATION.md`)**: `CMakeLists.txt` dual, `idf_component.yml` (`idf: ">=5.0"`), `Kconfig` (`CONFIG_EMBEDDED_PIDR_IN_IRAM=n`), `esp_idf/linker.lf`, exemplos em `examples/esp_idf/`, auditoria `scripts/verify_esp_idf_elf.py` aprovada.
-- **Integração nativa Zephyr RTOS (Fase 9, `ZEPHYR_INTEGRATION.md`)**: `zephyr/{module.yml,Kconfig,CMakeLists.txt}`, exemplos em `examples/zephyr/`, overlays STM32G474/H743, `scripts/verify_zephyr_elf.py`.
-- **Infraestrutura de benchmarks embarcados (Fase 10A, `BENCHMARK_INFRASTRUCTURE.md`)**:
-  - Núcleo compartilhado `benchmarks/common/` (46 casos padronizados `N=0..128`, 10 casos de comparação com originais fixados, verificação de caminhos em runtime, hash FNV-1a dos coeficientes `float`, validação numérica embarcada `V1..V9`, CSV de 43 colunas).
-  - Runners `benchmarks/generic/bench_generic_runner.c`, `benchmarks/esp_idf/` (7/7 builds+ELF/MAP PASS em `esp32`, `esp32s3`, `esp32p4`, Flash/IRAM, `-O2`/`-O3`/`-Os`, originais) e `benchmarks/zephyr/` (7/7 builds+ELF/MAP validados em `nucleo_g474re` Flash/CCM/LTO e `nucleo_h743zi` Flash/ITCM/DTCM).
-  - Script `scripts/analyze_benchmarks.py` validado (`--strict`, 56/56 linhas host).
-  - Investigação ABI `sizeof(pidr_model_t)`: diferença `84 B` (Zephyr ARM) vs `96 B` (ESP-IDF Xtensa/RISC-V) comprovadamente causada por `-fshort-enums` (4 enums × 3 B), não por hardware ARM vs RISC-V.
+- **Núcleo portátil C99 (`include/embedded_pidr.h`, `src/*.c`)**: congelado desde a Fase 7 (`git diff 356eb38 -- include/ src/` vazio), **0 warnings** sob flags estritas em **AppleClang 21.0.0** e **GNU GCC 16.2.0**, **0 tokens proibidos**, **0 defeitos bloqueadores**.
+- **Build CMake genérico**: biblioteca estática e compartilhada (`BUILD_SHARED_LIBS`), target `embedded_pidr::embedded_pidr`, consumidores externos C99 e C++17 sem `.references/`, **24/24 CTest** aprovados em AppleClang 21.0.0 (Release, Debug, ASan+UBSan, Long tests) e GNU GCC 16.2.0 (Release).
+- **Integração nativa ESP-IDF (Fase 8, `ESP_IDF_INTEGRATION.md`)**: `CMakeLists.txt` dual, `idf_component.yml` (`idf: ">=5.0"`), `Kconfig` (`CONFIG_EMBEDDED_PIDR_IN_IRAM=n`), `esp_idf/linker.lf`, exemplos em `examples/esp_idf/`, 15 + 7 builds validados em ESP-IDF v6.0 + `scripts/verify_esp_idf_elf.py`.
+- **Integração nativa Zephyr RTOS (Fase 9, `ZEPHYR_INTEGRATION.md`)**: `zephyr/{module.yml,Kconfig,CMakeLists.txt}`, exemplos em `examples/zephyr/`, overlays STM32G474/H743, 9 + 7 builds e 7/7 testes negativos validados em Zephyr 4.4.99 + `scripts/verify_zephyr_elf.py`.
+- **Infraestrutura de benchmarks embarcados (Fase 10A, `BENCHMARK_INFRASTRUCTURE.md`)**: 46 casos `N=0..128` + 10 casos originais + `V1..V9` (2.453 checks) + runners host/ESP-IDF/Zephyr + `scripts/analyze_benchmarks.py --strict`, preservada integralmente para a Fase 12.
+- **Auditoria de preparação para lançamento (Fase 10B, `docs/development/RELEASE_READINESS.md`)**: classificação de todos os requisitos, consumo consolidado de memória, dependências do caminho crítico, matriz de compatibilidade, auditoria de repositório/licenciamento e planos detalhados das Fases 11 e 12.
 
 ---
 
 ## 4. Limitações e Pendências Conhecidas
 
-- **Hardware físico (ESP32/S3/P4 e STM32G474/H743)**: nenhuma placa USB conectada; execução física, validação prática de cache-off e medições de ciclos pertencem à Fase 10 (ou quando hardware estiver disponível).
-- **Versões anteriores de SDKs**: ESP-IDF 5.x (`>=5.0`) e Zephyr `3.7 LTS` avaliados por análise; compilação empírica pendente em CI.
-- **Veneers/Flash no Zephyr**: em `N > 0`, `pidr_resonator_commit` chama `memcpy()` em Flash via `__memcpy_veneer` (e `expm1f()` em Flash no modo variável via `__expm1f_veneer`). `CONFIG_LTO` é mutuamente exclusivo com `CONFIG_CODE_DATA_RELOCATION` no Zephyr.
+- **Validação física em hardware real (ESP32/S3/P4 e STM32G474/H743)**: *não executada*; explicitamente aceita como limitação da primeira versão e transferida para a futura **Fase 12** (`ADR-020`).
+- **Versões anteriores de SDKs**: ESP-IDF 5.x (`>=5.0`) e Zephyr `3.7 LTS` avaliados por análise técnica; confirmação empírica planejada no CI da **Fase 11**.
+- **Dependências em Flash no caminho crítico**: `memcpy()` em Flash nos STM32 (`N > 0`, via `__memcpy_veneer`), `expm1f()` em Flash no modo variável exponencial, `__divsf3` em Flash no ESP32 (modo variável/Euler legado) e `fmaf()` da `libm` em Flash nos alvos sem FPU (ESP32-C3/C6). Execução com cache desabilitado não foi validada fisicamente.
+- **Entregáveis da Fase 11**: `README.md` (EN), `README.pt-br.md` (PT-BR), `LICENSE` (MIT com confirmação de titular/ano + atribuições), `CHANGELOG.md`, documentação pública da API/usuário, catálogo final de exemplos, pequenos ajustes de Doxygen em `embedded_pidr.h` e `help` em `Kconfig`, e workflows de GitHub Actions.
 
 ---
 
 ## 5. Comandos Reproduzíveis
 
 ```sh
-# Testes host (macOS Xcode SDK)
+# Testes host — AppleClang (macOS Xcode SDK)
 SDK=/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk
 cmake -S . -B build-host -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_SYSROOT="$SDK" -DPIDR_BUILD_TESTS=ON
 cmake --build build-host && ctest --test-dir build-host --output-on-failure
 
-# Build + auditoria ELF/MAP Zephyr (STM32G474 CCM SRAM)
-source ~/.zephyr/exports.sh
-west build -p always -b nucleo_g474re -d build-zephyr/g474-ccm examples/zephyr/pidr_relocation -- \
-  -DZEPHYR_EXTRA_MODULES="$(pwd)" -DEXTRA_CONF_FILE="prj_relocate.conf"
-python3 scripts/verify_zephyr_elf.py \
-  --elf build-zephyr/g474-ccm/zephyr/zephyr.elf \
-  --map build-zephyr/g474-ccm/zephyr/zephyr.map \
-  --toolchain-prefix "$ZEPHYR_SDK_INSTALL_DIR/gnu/arm-zephyr-eabi/bin/arm-zephyr-eabi-" \
-  --expect-region CCM --expect-get-sample-id-relocated --expect-fma
-
-# Build + auditoria ELF/MAP Zephyr (STM32H743 ITCM + DTCM)
-west build -p always -b nucleo_h743zi -d build-zephyr/h743-itcm-dtcm examples/zephyr/pidr_relocation -- \
-  -DZEPHYR_EXTRA_MODULES="$(pwd)" -DEXTRA_CONF_FILE="prj_relocate.conf;prj_dtcm.conf"
-python3 scripts/verify_zephyr_elf.py \
-  --elf build-zephyr/h743-itcm-dtcm/zephyr/zephyr.elf \
-  --map build-zephyr/h743-itcm-dtcm/zephyr/zephyr.map \
-  --toolchain-prefix "$ZEPHYR_SDK_INSTALL_DIR/gnu/arm-zephyr-eabi/bin/arm-zephyr-eabi-" \
-  --expect-region ITCM --expect-get-sample-id-relocated --expect-data-region DTCM --expect-fma
+# Testes host — GNU GCC 16 (Homebrew)
+cmake -S . -B build-gcc16 -DCMAKE_C_COMPILER=/opt/homebrew/bin/gcc-16 -DCMAKE_CXX_COMPILER=/opt/homebrew/bin/g++-16 -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_SYSROOT="$SDK" -DPIDR_BUILD_TESTS=ON
+cmake --build build-gcc16 && ctest --test-dir build-gcc16 --output-on-failure
 ```
 
 ---
 
-## 6. Plano e Critérios de Aceitação da Próxima Fase (Fase 10B — Medições Físicas e Otimizações)
+## 6. Plano e Critérios de Aceitação da Próxima Fase (Fase 11 — Documentação, CI e 1ª Versão Pública)
 
-1. **Execução física e captura CSV**: executar `benchmarks/esp_idf/` em ESP32, ESP32-S3, ESP32-P4 (Flash vs IRAM, `-O2`/`-O3`/`-Os`/`-Og`, com/sem originais) e `benchmarks/zephyr/` em STM32G474 (Flash vs CCM vs Flash+LTO) e STM32H743 (Flash+SRAM vs ITCM+SRAM vs ITCM+DTCM).
-2. **Validação embarcada e equivalência de coeficientes**: verificar `V1..V9 = PASS` e comparar `# COEFF_DIGEST` / `coeff_hash` via `scripts/analyze_benchmarks.py --strict`.
-3. **Experimentos de otimização fundamentados em medições físicas**: avaliar `pidr_resonator_commit()` (`memcpy` em Flash nos STM32), impacto de exclusão de código ressonante em PID puro e opções de compilação — aplicando alterações no núcleo apenas se comprovadamente benéficas e com regressão completa.
+1. **Documentação pública completa**: `README.md` (EN), `README.pt-br.md` (PT-BR), referência da API (14 funções, 10 structs, 6 enums, 1 macro), fundamentação matemática, dimensionamento de memória, guias CMake/ESP-IDF/Zephyr, guia de migração dos 3 originais, limitações numéricas/operacionais, estado transparente da validação física e guia de benchmarks.
+2. **Licenciamento e metadados**: criar `LICENSE` (MIT, após confirmação de titular/ano) com atribuições aos 3 projetos originais e `CHANGELOG.md`; aprimorar comentários Doxygen em `include/embedded_pidr.h` (sem alterar código/ABI) e `help` em `Kconfig`.
+3. **Exemplos finais**: consolidar catálogo reproduzível de exemplos (CMake, ESP-IDF, Zephyr).
+4. **Integração contínua (GitHub Actions)**: criar workflows para matriz host (GCC/Clang, C99/C++, Release/Debug, ASan+UBSan, Long tests, static/shared, consumidores externos sem `.references/`), ESP-IDF (`5.x`/`6.x` + `verify_esp_idf_elf.py`) e Zephyr (`3.7 LTS`/`4.x` + `verify_zephyr_elf.py`), sem exigir hardware físico.

@@ -2,8 +2,8 @@
 
 **Data**: 2026-12-04  
 **Commit base congelado**: `b9da4cacba4c95d308a568807626848f67b0612e`  
-**Ambiente efetivamente testado**: macOS `arm64-apple-darwin27.2.0`, **AppleClang 21.0.0** (`clang-2100.0.123.102`), CMake 4.5.0, CTest 4.5.0, `llvm-nm`, `objdump`, `size`.  
-**Compiladores/ferramentas indisponíveis no host** *(não executados; pendentes para CI/Linux/embarcados)*: GNU GCC nativo (`/usr/bin/gcc` é alias do AppleClang), LLVM Clang avulso, `clang-tidy`, `cppcheck`, toolchains cruzados 32 bits (`arm-none-eabi-gcc`, `xtensa-esp32*-elf-gcc`, `riscv32-esp-elf-gcc`).
+**Ambiente efetivamente testado**: macOS `arm64-apple-darwin27.2.0`, **AppleClang 21.0.0** (`clang-2100.0.123.102`), **GNU GCC 16.2.0** (Homebrew `/opt/homebrew/bin/gcc-16`, validado na Fase 10B: 0 warnings sob flags estritas C99 e 24/24 CTest aprovados em Release), CMake 4.5.0, CTest 4.5.0, `llvm-nm`, `objdump`, `size`.  
+**Compiladores/ferramentas indisponíveis no host** *(não executados; pendentes para CI/Linux na Fase 11)*: LLVM Clang avulso (não-Apple), `clang-tidy`, `cppcheck` (toolchains cruzados ESP-IDF v6.0 e Zephyr SDK 1.0.1 foram validados nas Fases 8, 9 e 10A).
 
 ---
 

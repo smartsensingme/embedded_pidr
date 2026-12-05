@@ -7,6 +7,8 @@ Classificação:
 - **Desejável (DES)**: Requisito fortemente recomendado, a ser atendido sempre que tecnicamente viável.
 - **Opcional (OPC)**: Funcionalidade adicional útil que não bloqueia a conclusão.
 
+> **Nota de Escopo da Primeira Versão (`ADR-020`, Fase 10B)**: A primeira versão pública do `embedded_pidr` é concluída **sem depender de execução em hardware físico**. Os critérios de verificação em MCU são atendidos nesta versão por execução completa no host (AppleClang + GNU GCC), compilação cruzada e auditoria automatizada ELF/MAP, ficando a validação física em placas reais e o requisito desejável `REQ-PERF-03` transferidos para a futura **Fase 12** (ver matriz detalhada em `docs/development/RELEASE_READINESS.md`).
+
 ---
 
 ## 1. Requisitos de Portabilidade e Independência de Frameworks

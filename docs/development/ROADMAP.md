@@ -187,33 +187,57 @@ Legenda de status:
 
 ---
 
-## Fase 10 — Benchmarks em microcontroladores e otimização final (Subdividida em 10A e 10B)
+## Fase 10 — Infraestrutura de benchmarks e auditoria técnica final (Subdividida em 10A e 10B)
 **Dependências**: Fases 8 e 9
 
 ### Fase 10A — Infraestrutura de benchmarks embarcados
-**Status Geral**: Validado em host, compilação cruzada e auditoria ELF/MAP (execução física em MCU reservada à Fase 10B; aguardando aprovação)
+**Status Geral**: Validado e aprovado (host, compilação cruzada e auditoria ELF/MAP; commit `7cbe5c9`)
 
 - [V] Criar núcleo compartilhado C99 sem `malloc` em `benchmarks/common/` (46 casos padronizados `N=0..128`, 10 casos de comparação com originais fixados, motor estatístico média/mediana/min/max/stddev/P95/P99/jitter + throughput, verificação de caminhos, hash de coeficientes, suíte embarcada `V1..V9` com 2.453 verificações e CSV de 43 colunas)
 - [V] Criar runners `benchmarks/generic/bench_generic_runner.c`, `benchmarks/esp_idf/` (`esp_cpu_get_cycle_count()`, Core 0, `DRAM_ATTR`, presets Flash/IRAM/`-O2`/`-O3`/`-Os`/`-Og`/originais) e `benchmarks/zephyr/` (`DWT->CYCCNT` com LAR Cortex-M7, overlays STM32G474 CCM e STM32H743 ITCM/DTCM, presets `-O2`/`-O3`/`-Os`/`-Og`/LTO-Flash)
 - [V] Criar e validar `scripts/analyze_benchmarks.py` (`--strict`, auditoria de `coeff_hash` e geração de tabelas Markdown), investigar causa ABI de `sizeof(pidr_model_t)` (`-fshort-enums`) e auditar 7/7 builds ESP-IDF + 7/7 builds Zephyr + 24/24 CTest (Release e ASan+UBSan) com zero alterações em `include/`/`src/`
 
-### Fase 10B — Medições físicas, análise comparativa e otimizações
-**Status Geral**: Pendente (aguardando disponibilidade de hardware físico e aprovação da Fase 10A)
+### Fase 10B — Auditoria técnica final e preparação para lançamento
+**Status Geral**: Validado (congelamento funcional preservado; primeira versão independente de hardware físico conforme `ADR-020`; aguardando autorização para iniciar a Fase 11)
 
-- [ ] Executar fisicamente os benchmarks e a validação embarcada (`V1..V9`) em ESP32, ESP32-S3, ESP32-P4, STM32G474 e STM32H743 e consolidar resultados CSV via `scripts/analyze_benchmarks.py`
-- [ ] Avaliar com medições físicas as oportunidades preparadas (`memcpy` em `pidr_resonator_commit` nos STM32, exclusão de código ressonante em PID puro, LTO/flags) e aplicar somente otimizações comprovadas com regressão numérica completa
+- [V] Auditar integralmente o núcleo C99 (`include/`, `src/`) e a API pública (`embedded_pidr.h`), confirmando 0 defeitos bloqueadores e núcleo congelado desde a Fase 7
+- [V] Executar validação independente de hardware: 24/24 CTest em AppleClang 21.0.0 (Release, Debug, ASan+UBSan, Long tests) e **GNU GCC 16.2.0** (0 warnings C99 estrito + 24/24 CTest Release), biblioteca estática/compartilhada e consumidores externos C99/C++17 sem `.references/`
+- [V] Auditar integrações CMake/ESP-IDF/Zephyr, dependências do caminho crítico, consumo consolidado de memória, infraestrutura de benchmarks, organização do repositório e licenciamento
+- [V] Criar `docs/development/RELEASE_READINESS.md`, registrar `ADR-020` e atualizar toda a documentação persistente, incluindo plano da Fase 11 (documentação pública + CI) e escopo da futura Fase 12
 
-**Critério de aceitação**: Infraestrutura reproduzível validada na 10A e medições físicas/otimizações comprovadas na 10B sem regressão numérica ou de portabilidade C99.
+**Critério de aceitação**: Núcleo congelado e auditado sem bloqueadores, validação independente de hardware aprovada em Clang e GCC, preparação de lançamento registrada em `RELEASE_READINESS.md` e validação física explicitamente transferida para a Fase 12.
 
 ---
 
-## Fase 11 — Documentação, exemplos, CI e preparação da versão inicial
-**Status Geral**: Pendente
-**Dependências**: Fase 10
+## Fase 11 — Documentação, integração contínua e preparação da primeira versão pública
+**Status Geral**: Pendente (aguardando autorização após aprovação da Fase 10B)
+**Dependências**: Fase 10B (não depende de hardware físico)
 
-- [ ] Finalizar `README.md` (EN) e `README.pt-br.md` (PT-BR), guia de migração, `LICENSE` e `CHANGELOG.md`
-- [ ] Finalizar os 19 exemplos completos
-- [ ] Implementar workflows de GitHub Actions (GCC, Clang, C++, ASan/UBSan, ESP-IDF, Zephyr, STM32G474, STM32H7)
-- [ ] Revisar requisitos, ADRs e produzir relatório final de conclusão
+- [ ] Finalizar `README.md` (EN), `README.pt-br.md` (PT-BR), documentação completa da API/usuário, guia de migração dos 3 componentes originais, `LICENSE` (MIT com atribuições) e `CHANGELOG.md`
+- [ ] Aprimorar comentários Doxygen em `include/embedded_pidr.h` e `help` em `Kconfig` sem alterar código ou ABI
+- [ ] Consolidar catálogo de exemplos reproduzíveis (CMake, ESP-IDF e Zephyr)
+- [ ] Implementar workflows de GitHub Actions (GCC, Clang, C99, C++, Release/Debug, ASan+UBSan, Long tests, static/shared, ESP-IDF 5.x/6.x, Zephyr 3.7 LTS/4.x e auditorias ELF/MAP automatizadas)
+- [ ] Revisar requisitos, ADRs e produzir relatório final da primeira versão pública
 
-**Critério de aceitação**: Todos os requisitos obrigatórios atendidos com evidências; pendências e limitações documentadas.
+**Critério de aceitação**: Todos os entregáveis públicos da primeira versão concluídos e verificados sem depender de hardware físico; limitações e estado da validação física transparentemente documentados.
+
+---
+
+## Fase 12 — Validação física, benchmarks embarcados e otimizações fundamentadas em medições *(Atividade Futura — Fora do Escopo da 1ª Versão)*
+**Status Geral**: Adiada para execução futura (não bloqueia a primeira versão pública — `ADR-020`)
+**Dependências**: Disponibilidade de placas físicas conectadas
+
+### Escopo e Recursos Já Preparados
+- **Hardware necessário**: ESP32, ESP32-S3, ESP32-P4 (opcionalmente ESP32-C3/C6 para referência sem FPU), STM32G474 (`nucleo_g474re`, CCM SRAM) e STM32H743 (`nucleo_h743zi`, ITCM + DTCM).
+- **Programas de benchmark prontos**: `benchmarks/common/` (46 casos `N=0..128` + 10 casos originais + validação embarcada `V1..V9`), `benchmarks/esp_idf/` (`esp_cpu_get_cycle_count()`, Core 0, `DRAM_ATTR`) e `benchmarks/zephyr/` (`DWT->CYCCNT` com LAR Cortex-M7, overlays CCM/ITCM/DTCM).
+- **Comandos de compilação e gravação**:
+  - ESP-IDF: `idf.py -C benchmarks/esp_idf -B <build> -DIDF_TARGET=<target> -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.iram.defaults;sdkconfig.opt_o2.defaults" build flash monitor` (e variantes Flash/`-O3`/`-Os`/`-Og`/`-DPIDR_BENCH_ENABLE_ORIGINALS=ON`).
+  - Zephyr: `west build -p always -b nucleo_g474re -d <build> benchmarks/zephyr -- -DZEPHYR_EXTRA_MODULES="$(pwd)" -DEXTRA_CONF_FILE="prj_relocate.conf;prj_opt_o2.conf"` + `west flash` (e `nucleo_h743zi` com `prj_relocate.conf;prj_dtcm.conf`).
+- **Captura e análise**: capturar saída serial CSV (43 colunas) e executar `python3 scripts/analyze_benchmarks.py --strict capture_*.csv -o report_phase12.md`.
+- **Critérios de validação numérica**: `V1..V9 = PASS` (2.453 checks) em todos os MCUs, auditoria de `# COEFF_DIGEST` / `coeff_hash` entre plataformas, sonda de FMA em hardware e `path_verified == 1` em 100% dos casos.
+- **Critérios de comparação de desempenho**: comparações equivalentes (mesmo `-O`, mesmo `N`, mesmo caminho), separando latência individual (`median`, `p95`, `p99`, `max_obs`, `jitter`) de throughput em bloco, consumo real de pilha (`uxTaskGetStackHighWaterMark` / `k_thread_stack_space_get`) e efeitos de cache/wait states.
+- **Investigações de otimização pendentes (somente após medições físicas)**:
+  - [ ] Avaliar impacto real de `memcpy()` em Flash via `__memcpy_veneer` em `pidr_resonator_commit()` nos STM32 vs cópia explícita em laço C99 / inlining
+  - [ ] Avaliar exclusão opcional de funcionalidades não utilizadas (`REQ-PERF-03`, ex.: `PIDR_ENABLE_RESONATORS`) para aplicações PID puro
+  - [ ] Comparar fisicamente ESP32, ESP32-S3, ESP32-P4, STM32G474 (Flash vs CCM vs Flash+LTO) e STM32H743 (Flash+SRAM vs ITCM+SRAM vs ITCM+DTCM)
+  - [ ] Medir latência máxima observada, jitter, WCET experimental, consumo real de pilha e validar execução prática com cache desabilitado (quando seguro/auditado)

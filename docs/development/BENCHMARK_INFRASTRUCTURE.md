@@ -3,7 +3,7 @@
 **Data**: 2026-12-04  
 **Commit base (Fase 9)**: `ce00501291baec5d689c5cc6ca687d874d55b784`  
 **Status do núcleo portátil (`include/`, `src/`)**: **Inalterado** (`git diff ce00501 -- include/ src/` vazio; 100% ISO C99, zero atributos de plataforma, zero dependências de framework).  
-**Status da execução física em MCU**: **Pendente para a Fase 10B** (nenhuma placa física conectada neste ambiente; **nenhum dado de desempenho de MCU foi fabricado ou estimado**).
+**Status da execução física em MCU**: **Transferida para a futura Fase 12 (`ADR-020`)** (nenhuma placa física conectada neste ambiente; **nenhum dado de desempenho de MCU foi fabricado ou estimado**; a primeira versão pública é concluída independentemente de hardware físico).
 
 ---
 
@@ -60,7 +60,7 @@ Toda a lógica de casos, sinais pré-computados, estatísticas, critérios numé
 - **Separação entre `pidr_prepare()` e execução periódica**:
   - `pidr_bench_hash_model()` calcula um hash FNV-1a de 32 bits diretamente sobre a representação binária IEEE 754 (`memcpy` para `uint32_t`) de todos os coeficientes `float` preparados (`dt_s`, `kp`, `ki_dt`, `kd_signed`, `derivative_alpha`, `aw_alpha`, `aw_weight_i`, `k1..track_q`).
   - `pidr_bench_print_coeff_report()` imprime os padrões hexadecimais exatos de `pidr_n5_ph` (`# COEFF_DIGEST` e `# COEFF_RES[0..4]`).
-  - `scripts/analyze_benchmarks.py` compara `coeff_hash` entre plataformas automaticamente na Fase 10B, isolando diferenças oriundas da `libm` (`tan`/`sin`/`cos`/`expm1` em `double`) de diferenças na execução periódica em `float`.
+  - `scripts/analyze_benchmarks.py` compara `coeff_hash` entre plataformas automaticamente na futura Fase 12, isolando diferenças oriundas da `libm` (`tan`/`sin`/`cos`/`expm1` em `double`) de diferenças na execução periódica em `float`.
 
 ---
 
@@ -88,7 +88,7 @@ A matriz canônica em `pidr_bench_cases.c` define **46 casos `embedded_pidr`** (
 - **Separação latência individual vs throughput em bloco**:
   - **Latência individual**: 64 amostras de warmup + 256 amostras cronometradas individualmente → `mean`, `median`, `min`, `max_obs` *(explicitamente NÃO constitui prova formal de WCET)*, `stddev`, `p95`, `p99`, `jitter_range` (`max - min`), `jitter_p99` (`p99 - median`).
   - **Throughput em bloco**: `pidr_reset()` + 64 warmup + 1.024 chamadas contíguas divididas por 1.024 (`throughput_per_call`).
-- **Modos de execução**: `RTOS_NORMAL` (interrupções habilitadas, cache aquecido) e `CONTROLLED_CRITICAL` (seção crítica curta envolvendo **apenas uma única chamada** `pidr_update`, nunca desabilitando interrupções em laços longos). Um eventual ensaio com cache da Flash desabilitado será conduzido separadamente na Fase 10B após auditoria completa de toda a cadeia de chamadas/dados.
+- **Modos de execução**: `RTOS_NORMAL` (interrupções habilitadas, cache aquecido) e `CONTROLLED_CRITICAL` (seção crítica curta envolvendo **apenas uma única chamada** `pidr_update`, nunca desabilitando interrupções em laços longos). Um eventual ensaio com cache da Flash desabilitado será conduzido separadamente na futura Fase 12 após auditoria completa de toda a cadeia de chamadas/dados.
 
 ---
 
@@ -157,9 +157,9 @@ Todos os **7/7 builds** passaram integralmente em `scripts/verify_esp_idf_elf.py
 
 ---
 
-## 9. Protocolo de Investigações de Otimização Preparado para a Fase 10B
+## 9. Protocolo de Investigações de Otimização Transferido para a Futura Fase 12
 
-Nenhuma alteração foi feita em `include/` ou `src/` na Fase 10A. Os experimentos abaixo ficam especificados para medição física na Fase 10B:
+Nenhuma alteração foi feita em `include/` ou `src/` nas Fases 10A e 10B. Os experimentos abaixo ficam especificados para medição física na futura Fase 12 (`ADR-020`):
 
 1. **Commit dos estados ressonantes (`pidr_resonator_commit()` e `memcpy()` em Flash nos STM32)**:
    - Comparar em STM32G474 (CCM) e STM32H743 (ITCM): implementação atual (`memcpy`), cópia explícita em laço C99, inlining via LTO/TU, verificando disassembly (se GCC re-sintetiza `memcpy` sem `-fno-tree-loop-distribute-patterns`) e impacto real em ciclos para $N \in \{1, 3, 5, 16, 64, 128\}$, preservando 100% da atomicidade transacional.
@@ -177,7 +177,7 @@ Cabeçalho canônico de 43 colunas emitido por todos os runners:
 mcu,board,framework,sdk_version,compiler,cpu_freq_hz,sample_rate_hz,code_region,data_region,opt_level,lto,exec_mode,impl,case_id,controller_type,resonator_count,phase_comp,diagnostics,anti_windup,external_tracking,saturation_cond,timer_unit,mean,median,min,max_obs,stddev,p95,p99,jitter_range,jitter_p99,throughput_per_call,time_median_us,time_throughput_us,sample_count,throughput_calls,overhead,saturated_samples,aw_nonzero_samples,tracking_nonzero_samples,path_verified,coeff_hash,validation_result
 ```
 
-Comando de análise reproduzível (Fase 10B):
+Comando de análise reproduzível (futura Fase 12):
 ```sh
-python3 scripts/analyze_benchmarks.py --strict capture_esp32.csv capture_g474.csv capture_h743.csv -o report_phase10b.md
+python3 scripts/analyze_benchmarks.py --strict capture_esp32.csv capture_g474.csv capture_h743.csv -o report_phase12.md
 ```

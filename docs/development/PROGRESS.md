@@ -685,3 +685,47 @@
 ### Commit
 
 - Registrado no commit da Fase 10A (ver `git log -n 1`).
+
+
+---
+
+## Sessão 16 — 2026-12-04 (Fase 10B — Auditoria técnica final e preparação para lançamento)
+
+- **Fase atual**: Fase 10B — Auditoria técnica final e preparação para lançamento (**Validada**; primeira versão pública independente de hardware físico conforme `ADR-020`; aguardando autorização para iniciar a **Fase 11**)
+- **Objetivo da sessão**: Reorganizar as fases restantes (10A, 10B, 11 e futura Fase 12), auditar integralmente o núcleo C99 (`include/`, `src/`) e a API pública (`embedded_pidr.h`), reexecutar a validação independente de hardware (incluindo GNU GCC 16.2.0), auditar integrações, benchmarks, organização do repositório e licenciamento, consolidar memória/compatibilidades/dependências do caminho crítico em `docs/development/RELEASE_READINESS.md` e atualizar toda a documentação persistente sem alterar o núcleo funcional.
+
+### Arquivos Criados ou Modificados
+
+- `include/*`, `src/*`: **0 arquivos modificados** (`git diff 356eb38 -- include/ src/` vazio — congelamento funcional integralmente preservado desde a Fase 7).
+- `docs/development/RELEASE_READINESS.md` (criado — classificação objetiva dos requisitos, 0 bloqueadores reais, matriz de compatibilidade, consumo consolidado de memória, dependências externas do caminho crítico, lista de símbolos públicos, plano de documentação e CI da Fase 11).
+- `docs/development/ROADMAP.md` (atualizado — reorganização 10A/10B/11 + nova seção detalhada da futura **Fase 12**).
+- `docs/development/DECISIONS.md` (atualizado — adicionado `ADR-020`).
+- `docs/development/CURRENT_STATE.md`, `docs/development/REQUIREMENTS.md`, `docs/development/ARCHITECTURE.md`, `docs/development/PORTABILITY_VALIDATION.md`, `docs/development/BENCHMARK_INFRASTRUCTURE.md`, `AGENTS.md`, `docs/development/PROGRESS.md` (atualizados).
+
+### Resultados Reais dos Testes e Auditorias
+
+- **Auditoria do núcleo C99 (`include/`, `src/`) e API pública (`embedded_pidr.h`)**: **Aprovada** — 0 defeitos bloqueadores, 0 tokens proibidos, todas as 14 funções públicas implementadas conforme contrato. Registradas melhorias cosméticas de Doxygen (`PIDR_AW_EULER_LEGACY`, `actual_output` sem clamp, distinção pré-AW vs estado interno em `pidr_diagnostics_t`, remoção de `"Phases 3–6"`) e `help` de `Kconfig` para a Fase 11 sem alterar código/ABI.
+- **AppleClang 21.0.0 (`arm64-apple-darwin27.2.0`)**:
+  - Warnings estritos C99 (`-Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow -Wdouble-promotion -Wstrict-prototypes -Wcast-qual -Wundef`): **0 warnings**.
+  - Release: **24/24 CTest aprovados** (`4.88 s`).
+  - Debug: **24/24 CTest aprovados** (`4.74 s`).
+  - ASan + UBSan: **24/24 CTest aprovados** (`6.74 s`).
+  - Numérica prolongada (`PIDR_BUILD_LONG_TESTS=ON`): **1/1 aprovado** (`0.38 s`).
+  - Biblioteca estática (`libembedded_pidr.a`) e compartilhada (`libembedded_pidr.dylib`) com `PIDR_BUILD_TESTS=OFF`: **Aprovadas**.
+  - Consumidores externos C99 e C++17 em cópia isolada **sem `.references/`**: **Aprovados** (`ext_c99_out=1.501000`, `ext_cpp17_out=1.014548`).
+- **GNU GCC 16.2.0 (`/opt/homebrew/bin/gcc-16` / `g++-16`)**:
+  - Warnings estritos C99: **0 warnings**.
+  - Release: **24/24 CTest aprovados** (`4.69 s`).
+- **LLVM Clang avulso (Linux), `clang-tidy`, `cppcheck`, ESP-IDF 5.x, Zephyr 3.7 LTS**: *Não disponíveis neste host / pendentes para CI da Fase 11*.
+- **Scripts de auditoria (`verify_esp_idf_elf.py`, `verify_zephyr_elf.py`, `analyze_benchmarks.py`)**: sintaxe validada (`py_compile` OK); evidências ELF/MAP das Fases 8, 9 e 10A integralmente preservadas.
+- **Organização do repositório e licenciamento**: 0 caminhos absolutos locais no código/scripts/exemplos/benchmarks; `.gitignore` cobre corretamente todos os artefatos de build; `idf_component.yml` declara `MIT`; ausência do arquivo raiz `LICENSE` registrada como entregável pendente da Fase 11 (confirmar titular/ano).
+- **Execução em hardware físico**: *Não executada / transferida para a futura Fase 12 (`ADR-020`)*.
+
+### Limitações e Próximo Passo
+
+- Nenhum bloqueador técnico para avançar à **Fase 11** (Documentação pública, exemplos finais, licença, `CHANGELOG.md` e GitHub Actions).
+- Aguardar aprovação da **Fase 10B** e autorização explícita para iniciar a **Fase 11** (e confirmação do titular de copyright/ano para o arquivo `LICENSE`).
+
+### Commit
+
+- Registrado no commit da Fase 10B (ver `git log -n 1`).
