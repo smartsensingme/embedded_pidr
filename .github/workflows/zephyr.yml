@@ -90,7 +90,7 @@ jobs:
             EXTRA_ARGS+=("-DEXTRA_CONF_FILE=${{ matrix.extra_conf }}")
           fi
           VERIFY_ARGS=()
-          if [ "${{ matrix.expect_region }}" != "FLASH" ]; then
+          if [ "${{ matrix.expect_region }}" != "FLASH" ] && [[ "${{ matrix.zephyr_ref }}" != v3.* ]]; then
             VERIFY_ARGS+=("--expect-get-sample-id-relocated")
           fi
           BUILD_DIR="/tmp/build-zephyr-${{ matrix.board }}-${{ matrix.mode }}"

@@ -272,12 +272,20 @@ if(CONFIG_EMBEDDED_PIDR_RELOCATE)
   )
 
   if(CONFIG_EMBEDDED_PIDR_RELOCATE_GET_SAMPLE_ID)
-    zephyr_code_relocate(
-      FILES "${PIDR_ROOT_DIR}/src/pidr_lifecycle.c"
-      LOCATION ${PIDR_RELOC_LOCATION}
-      FILTER ".*pidr_get_sample_id"
-      ${PIDR_NOKEEP_ARG}
-    )
+    if(DEFINED KERNEL_VERSION_MAJOR AND KERNEL_VERSION_MAJOR LESS 4)
+      message(WARNING
+        "embedded_pidr: CONFIG_EMBEDDED_PIDR_RELOCATE_GET_SAMPLE_ID requires "
+        "zephyr_code_relocate(... FILTER ...), available in Zephyr >= 4.0 "
+        "(detected ${KERNEL_VERSION_STRING}). Leaving pidr_get_sample_id() in "
+        "Flash to avoid relocating cold lifecycle code into ${PIDR_SELECTED_REGION}.")
+    else()
+      zephyr_code_relocate(
+        FILES "${PIDR_ROOT_DIR}/src/pidr_lifecycle.c"
+        LOCATION ${PIDR_RELOC_LOCATION}
+        FILTER ".*pidr_get_sample_id"
+        ${PIDR_NOKEEP_ARG}
+      )
+    endif()
   endif()
 endif()
 
